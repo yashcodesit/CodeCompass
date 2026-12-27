@@ -415,3 +415,19 @@ Open a copy of the workbook, follow each source link and enter Yes or No in colu
 - Replayed all 60 saved questions through search with the example configuration, cached Jina encoder and no LLM calls. All top-eight target ranks matched the saved hybrid results. Hybrid found 55 targets versus 56 with reranking and semantic protection.
 - Read the pinned source ranges for all 89 pairs. The AI review marked 56 pairs supported and 47 of 60 answers full. Reopened the workbook and checked source data, verdicts and formulas. Human review and a fresh live answer evaluation with reranking disabled remain open.
 - For an existing setup, set `RERANK=false` in the local environment to use the new default. Start the API as described in the README, index another project and ask about a ready snapshot.
+
+## Fresh checkout and live demo — 2026-12-28
+
+- Added a screenshot, recording link and port-conflict instructions to `README.md`.
+- Added `docs/demo.png` from the live chat and `docs/demo.mp4` with captions showing indexing, two live questions and a GitHub citation.
+- Added a spoken walkthrough and five practice answers to `docs/ARCHITECTURE.md`. Recorded the setup check here in `docs/PROGRESS.md`.
+
+### Fresh setup check
+
+Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm installation steps with Python 3.12.13, a new virtual environment, a new data directory and the example configuration. Existing provider keys were supplied through process environment variables. Machine-level caches were available, so this did not test an empty model cache.
+
+- `.\.venv\Scripts\python.exe -m pytest -q` passed all 89 tests in 24.78 seconds. `npm --prefix frontend run build` passed in 2.11 seconds.
+- The CLI indexed `octocat/Hello-World` and Gemini answered the greeting question with a citation to README line 1. The browser answered the same question using the CLI snapshot.
+- Ports 8000 and 5173 were occupied. Used 8011 for Uvicorn and the temporary Vite proxy, and 5174 for the browser. Restored the temporary proxy configuration after recording.
+- To repeat the demo, add `https://github.com/octocat/Spoon-Knife`, wait for Indexed, ask “Which image does the page load, and what is its HTML id?” and then “How does the CSS size and center the octocat image?” Open the CSS source link. It opened lines 1–17 at commit `d0dd1f6`. Both replies used Gemini Flash Lite.
+- Checked the recorded frames and decoded the 74.67-second MP4. Human grading of the earlier benchmark remains open.

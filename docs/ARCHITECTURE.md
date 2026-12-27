@@ -144,14 +144,32 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
 | `docs/citation-review.xlsx` | Stores the 60 live responses in Full answers. Citation review links claims to source lines and calculates accuracy from completed verdicts. |
 | `README.md` | Explains installation, configuration, usage, measured results and troubleshooting. |
+| `docs/demo.png` | Shows both live answers and the links to HTML and CSS in the README. |
+| `docs/demo.mp4` | Shows indexing, two questions and verification on GitHub in a captioned recording. |
 
 ## Design and interview questions
+
+### A short walkthrough
+
+“I built CodeCompass for the moment when I know what a project does but have no idea which file to open. I paste a public GitHub URL and it indexes one commit locally. In the [demo](demo.mp4), I ask which image the page uses. The answer gives me its HTML ID, so I use that ID in a second question about styling. I can click the citation and check the CSS at the same commit.”
+
+### Five questions to practise
+
+**Why split by function?** A function usually keeps the inputs, decisions and return value together. A fixed window might separate the condition from the return or mix in a different function. Tree-sitter gives us boundaries and line numbers for Python. Long functions still split, so sometimes the answer is in a later chunk even when the definition is missing.
+
+**Why use both BM25 and embeddings?** A search for `octocat` benefits from matching a distinctive identifier. A question about “newest first” can match `ORDER BY rowid DESC` by meaning even with no shared words. The two searches catch different kinds of matches.
+
+**What does reciprocal rank fusion do?** Each list adds `1 / (60 + rank)` for each chunk it finds. A chunk ranked second and fifth gets `1/62 + 1/65`, about 0.0315. A chunk ranked first in only one list gets `1/61`, about 0.0164. This lets us combine lists without comparing unlike scores. It can also bury a strong result found by only one search.
+
+**Why leave reranking off?** MiniLM reads each question and candidate together. It helped Flask and Packaging, but on Requests two first-place hits fell to seventh. Across 36 public questions the top-eight hit count stayed at 34 while MRR fell from 0.769 to 0.725 with MiniLM alone. The drop on Requests outweighed the other gains. We haven't isolated why the model preferred those passages. The [60-question comparison](BENCHMARKS.md#choosing-the-default) shows why the option is still useful.
+
+**What happens when a model fails?** Each distinct model gets one attempt. If Gemini times out, returns unusable output, reports no evidence or cites a range we didn't send, NVIDIA gets the same prompt and checks. If neither produces a valid answer, we show an explicit no-evidence response if available, otherwise a safe error. A valid link only proves the lines were retrieved. The reader still needs to check the claim.
+
+### Other design choices
 
 **Why FastAPI and Uvicorn?** FastAPI checks request shapes and publishes interactive API docs. Uvicorn serves the app. [Background tasks](https://fastapi.tiangolo.com/tutorial/background-tasks/) let the browser receive a snapshot ID while Python continues indexing.
 
 **Why React and Vite?** React separates form, progress, conversation and citation state. The [Vite proxy](https://vite.dev/config/server-options#server-proxy) keeps browser calls on one origin during development. React renders source paths and answers as text, and the backend constructs the links.
-
-**Why combine two searches?** Dense vectors can find related concepts when wording differs. BM25 helps with distinctive names and rare terms. Their scores use different scales, so fusion combines positions. A match near the top of both lists receives two contributions.
 
 **Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. When enabled, reranking uses `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/).
 

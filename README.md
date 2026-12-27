@@ -12,11 +12,9 @@
 
 CodeCompass helps you find code when you know what a project does but don't know the file or function name. Paste a GitHub URL into the React app or use the Python CLI. Each answer links to the commit you indexed.
 
-> **Where is the snapshot history sorted newest first?**
->
-> The snapshot history is sorted newest first using `ORDER BY rowid DESC`.
->
-> [`index/repo_db.py` · lines 37–42 ↗](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/index/repo_db.py#L37-L42) · Gemini `gemini-3.5-flash-lite`
+[![CodeCompass chat showing two questions about Spoon-Knife and links to index.html and styles.css](docs/demo.png)](docs/demo.mp4)
+
+**[Watch the 75-second demo](https://raw.githubusercontent.com/yashcodesit/CodeCompass/main/docs/demo.mp4)** · Index Spoon-Knife, trace an image from HTML to CSS and [check the cited lines](https://github.com/octocat/Spoon-Knife/blob/d0dd1f61b33d64e29d8bc1372a94ef6a2fee76a9/styles.css#L1-L17).
 
 ## Quick start
 
@@ -56,7 +54,10 @@ npm --prefix frontend ci
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open [CodeCompass](http://127.0.0.1:5173), select **Add repository** and index `https://github.com/octocat/Hello-World`. Once it says **Indexed**, ask “What greeting is in the README?” The first run may download model files.
+Open the **Local** URL printed by Vite (usually [localhost:5173](http://127.0.0.1:5173)). Select **Add repository** and index `https://github.com/octocat/Hello-World`. Once it says **Indexed**, ask “What greeting is in the README?” The first run may download model files.
+
+> [!TIP]
+> If port 8000 is busy, start Uvicorn with `--port 8011` and change the proxy target in [frontend/vite.config.js](frontend/vite.config.js) to `http://127.0.0.1:8011`. Vite automatically tries another frontend port if 5173 is busy.
 
 ### CLI
 
