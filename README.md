@@ -1,51 +1,38 @@
-# CodeCompass
+<h1 align="center">🧭 CodeCompass</h1>
 
-CodeCompass helps you find where a public GitHub project does something. Paste the repository URL, wait for indexing, then ask a question in the browser or terminal. Each cited answer links to file lines at the commit you searched.
+<p align="center"><strong>Ask a question about a public GitHub repository. Jump to the exact lines behind the answer.</strong></p>
 
-**The problem.** You may know what a program does without knowing the names of its files or functions. Searching for one word can miss the relevant code. An answer without evidence is hard to check.
+<p align="center">
+  <a href="#windows-powershell-setup">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#live-benchmark-results">Benchmarks</a> ·
+  <a href="#manual-citation-review">Review citations</a>
+</p>
 
-**The solution.** CodeCompass searches by meaning and by keyword. It sends selected code to an answer model, checks the returned source ranges and builds GitHub links. You can open each link and decide whether the code supports the claim.
+---
 
-[Setup](#windows-powershell-setup) · [Architecture](#architecture) · [Math](#how-the-math-works) · [Results](#tests-and-evaluation) · [Manual citation review](#manual-citation-review) · [File map](#folder-structure)
+You know what a project does, but you don't know which file to open. Paste its GitHub URL into CodeCompass and ask in plain English. The app searches by meaning and keyword, then links each cited answer to the commit you indexed. Use the **React chat** or run the same search from the **Python CLI**.
 
 ## Example from a live run
 
-On December 27, 2026, the local Python service indexed [octocat/Hello-World at `7fd1a60`](https://github.com/octocat/Hello-World/tree/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d). Gemini `gemini-3.5-flash-lite` returned this answer.
+> **Where is the snapshot history sorted newest first?**
+>
+> The snapshot history is sorted newest first using `ORDER BY rowid DESC`.
+>
+> [`index/repo_db.py` · lines 37–42 ↗](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/index/repo_db.py#L37-L42) · Gemini `gemini-3.5-flash-lite`
 
-**Question**
+| [Retrieval](#what-changed-in-retrieval) | [Live answers](#live-benchmark-results) | [Automated checks](#hello-world-timing-and-automated-checks) |
+| :--- | :--- | :--- |
+| **56/60** targets in the first eight results | **59/60** cited on the first pass, **60/60** after one resubmission | **86** Python tests passed · Frontend build passed |
 
-What greeting is in the README?
-
-**Answer**
-
-> The greeting in the README is Hello World! [README:1-1]
-
-[Open README line 1 at the indexed commit](https://github.com/octocat/Hello-World/blob/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d/README#L1-L1)
-
-This is one recorded response. Its manual citation verdict is blank.
-
-## Features
-
-| Status | Feature | What you can do |
-| --- | --- | --- |
-| Done | Public repository indexing | Enter a GitHub HTTPS URL. See the current stage, processed chunk count and any failure. |
-| Done | Saved snapshots | Reopen a previous index or index the same project again at a new commit. |
-| Done | Python parsing | Find functions, methods, class information and module code with line numbers. Other readable files use line windows. |
-| Done | Hybrid search | Combine semantic matches with exact terms and identifier parts. Turn local reranking on or off. |
-| Done | Answers with sources | See the answering model, claim text and verified file ranges. Open each range on GitHub. |
-| Done | Provider fallback | Try a second configured provider when the first cannot return a usable response. |
-| Done | Web app and CLI | Use the same stored indexes from either interface. Each question stands alone. |
-| Done | Retrieval evaluation | Compare five search strategies on this project and three public packages. |
-| Done | Manual review sheet | Record whether individual source ranges support the claims that cite them. |
-| Planned | Persistent conversations | Keep chat history after reload and use earlier turns in follow-up questions. |
-| Planned | Durable indexing jobs | Resume interrupted work after a server restart. |
-| Planned | Multi-user access | Add accounts, separate users' data and control storage and request limits. |
-
-Planned items are future work. They have no release date.
+Citation accuracy is **not measured**. The [review workbook](docs/citation-review.xlsx) contains the responses, source links and blank verdicts.
 
 ## Windows PowerShell setup
 
-The tested environment used Python 3.12.13, Git 2.52.0.windows.1, uv 0.11.19, Node.js 24.16.0 and npm 11.7.0. The CLI and benchmarks only need the Python side and Git. The examples assume those tools are on your PATH.
+**Prerequisites** · Git and Python 3.12 for the CLI, plus Node.js and npm for the web app. The commands below use uv. A pip alternative is included.
+
+[Tool versions](#tech-stack) · [Model settings](#settings) · [Terminal commands](#4-use-the-terminal-instead) · [Troubleshooting](#challenges-limitations-and-future-work)
 
 ### 1. Install dependencies
 
@@ -61,7 +48,7 @@ For a fresh setup, create a virtual environment and install the pinned packages.
 ```powershell
 uv venv --python 3.12 .venv
 uv pip install -r requirements.txt
-npm --prefix frontend ci
+npm --prefix frontend ci  # Skip for CLI-only use
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
@@ -69,7 +56,13 @@ With the Python launcher and pip, the first two commands can instead be `py -3.1
 
 ### 2. Choose models and set keys
 
-Local indexing and the retrieval benchmarks work without an answer-provider key. The first run may download model files. To ask a live question, enter at least one provider key in the root `.env`. Supply both for fallback. Never put keys in frontend files or commit `.env`.
+Open `.env` in the project root. Set `GEMINI_API_KEY` or `NVIDIA_API_KEY` for live answers. Set both to enable fallback. Local Jina indexing and retrieval tests work without keys. The first run may download model files.
+
+> [!TIP]
+> The live benchmark used `PRIMARY_MODEL=gemini-3.5-flash-lite` and `FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b`. These differ from the defaults in [`.env.example`](.env.example). Choose models available to your account.
+
+<details>
+<summary><strong>Compare the models and see a complete .env example</strong></summary>
 
 | Role | Default in the code and example file | What was tested |
 | --- | --- | --- |
@@ -77,7 +70,7 @@ Local indexing and the retrieval benchmarks work without an answer-provider key.
 | Optional embeddings | `voyage-code-4` | Mocked provider tests only. Live performance was not measured. |
 | Keywords | `Qdrant/bm25` | Local sparse vectors with Qdrant term weights. |
 | Reranking | `Xenova/ms-marco-MiniLM-L-6-v2` | Local scoring of the same hybrid candidates used in the paired comparison. |
-| Primary LLM | Gemini `gemini-3.8-flash` | The default returned HTTP 503 in a previous run. `gemini-3.5-flash-lite` answered the timed question above. |
+| Primary LLM | Gemini `gemini-3.8-flash` | The default returned HTTP 503 in a previous run. `gemini-3.5-flash-lite` answered the timed Hello-World question. |
 | Fallback LLM | NVIDIA `nvidia/nemotron-3-ultra-550b-a55b` | The default returned HTTP 404 for the test account. `nvidia/nemotron-3.5-super-vl-120b-a12b` answered a separate live test with Gemini disabled. |
 
 The following example uses the model IDs that worked in the live checks. The [tracked example](.env.example) retains the project defaults. Access depends on the account and provider.
@@ -98,7 +91,12 @@ MAX_FILE_BYTES=500000
 MAX_CHUNK_LINES=100
 ```
 
+</details>
+
 ### Settings
+
+<details>
+<summary><strong>Environment variables, defaults and limits</strong></summary>
 
 Environment variables override the root `.env` file. Keep the embedding model used to build each snapshot. Changing the answer model or reranking switch requires no new index.
 
@@ -115,7 +113,10 @@ Environment variables override the root `.env` file. Keep the embedding model us
 | `MAX_FILE_BYTES` | 500000 | Skip larger files after cloning. |
 | `MAX_CHUNK_LINES` | 100 | Maximum lines per application chunk. Benchmarks fix their own cap at 30. |
 
-**Privacy and cost.** Live questions can send the question and selected code to both answer providers. Voyage also receives code and questions when used for embeddings. Providers may charge for these requests. The local index retains source text. Choose a folder outside cloud sync if needed.
+</details>
+
+> [!IMPORTANT]
+> Keep keys in your local `.env` and out of Git and frontend code. Live questions can send the question and selected code to both answer providers. Voyage also receives code and questions when used for embeddings. Providers may charge for these requests. The local index retains source text. Choose a folder outside cloud sync if needed.
 
 ### 3. Start the web app
 
@@ -131,7 +132,7 @@ Open a second PowerShell terminal at the same root.
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open [CodeCompass](http://127.0.0.1:5173), select **Add repository**, paste `https://github.com/octocat/Hello-World` and select **Index repository**. When the status says **Indexed**, ask the example question. The menu lists previous snapshots. Use Ctrl+C in each terminal to stop the servers.
+Open [CodeCompass](http://127.0.0.1:5173), select **Add repository**, paste `https://github.com/octocat/Hello-World` and select **Index repository**. When the status says **Indexed**, ask **What greeting is in the README?** The menu lists previous snapshots. Use Ctrl+C in each terminal to stop the servers.
 
 ### 4. Use the terminal instead
 
@@ -143,33 +144,56 @@ $repoId = Read-Host "Paste the full repository ID printed above"
 
 Avoid running CLI searches or indexing while the server is using the same Qdrant directory. The CLI waits for indexing to finish before printing the snapshot ID.
 
+## Features
+
+| Status | Feature | What you can do |
+| --- | --- | --- |
+| ✅ Done | Public repository indexing | Enter a GitHub HTTPS URL. See the current stage, processed chunk count and any failure. |
+| ✅ Done | Saved snapshots | Reopen a previous index or index the same project again at a new commit. |
+| ✅ Done | Python parsing | Find functions, methods, class information and module code with line numbers. Other readable files use line windows. |
+| ✅ Done | Hybrid search | Combine semantic matches with exact terms and identifier parts. Turn local reranking on or off. |
+| ✅ Done | Answers with sources | See the answering model, claim text and verified file ranges. Open each range on GitHub. |
+| ✅ Done | Provider fallback | Try a second configured provider when the first cannot return a usable response. |
+| ✅ Done | Web app and CLI | Use the same stored indexes from either interface. Each question stands alone. |
+| ✅ Done | Retrieval evaluation | Compare five search strategies on this project and three public packages. |
+| ✅ Done | Manual review sheet | Record whether individual source ranges support the claims that cite them. |
+| ◻️ Planned | Persistent conversations | Keep chat history after reload and use earlier turns in follow-up questions. |
+| ◻️ Planned | Durable indexing jobs | Resume interrupted work after a server restart. |
+| ◻️ Planned | Multi-user access | Add accounts, separate users' data and control storage and request limits. |
+
+Planned items are future work. They have no release date.
+
 ## Architecture
+
+The browser and CLI share one Python service. Indexing stores a snapshot locally. Each question searches that snapshot and sends selected chunks to the configured answer provider.
+
+[Search details](#how-the-code-is-searched) · [Scoring formulas](#how-the-math-works) · [File map](#folder-structure) · [Design notes](docs/ARCHITECTURE.md)
 
 ```mermaid
 flowchart TD
-    UI[React browser app] --> JS[api.js] --> API[FastAPI routes]
-    CLI[Python CLI] --> S[Shared service]
-    API --> S
-    S -->|Index URL| Git[Validate and shallow clone]
-    Git --> F[Filter files] --> C[Split into chunks]
-    C --> D[Dense embedding] --> Q[(Local Qdrant)]
-    Q -->|Stored source| B[BM25 encoder]
-    B -->|Sparse vectors| Q
-    S <-->|Snapshot and status| DB[(SQLite)]
-    S -->|Ask about a snapshot| Search[Semantic and keyword search]
-    Q --> Search
-    Search --> R[Reciprocal rank fusion]
-    R -->|Enabled| M[MiniLM reranking]
-    R -->|Disabled| P[Prompt with up to 8 chunks]
-    M --> Keep[Keep the strongest semantic match] --> P
-    P --> A[Primary LLM]
-    A --> V[Check claims and citations]
-    V -->|Primary failed or returned no usable claims| L[Fallback LLM]
-    L --> V
-    V -->|Valid| Out[Plain text and GitHub links]
-    V -->|No attempts left| Stop[No evidence or provider error]
-    Out --> UI
-    Out --> CLI
+    Web[React chat] --> API[FastAPI]
+    API --> S[Python service]
+    CLI[CLI] --> S
+    S -->|Index| C[Clone, filter and split files]
+    C --> DB[(SQLite · snapshot status)]
+    C --> E[Jina embeddings + BM25]
+    E --> Q[(Qdrant · chunks and vectors)]
+    S -->|Ask| H[Hybrid search]
+    DB --> H
+    Q --> H
+    H --> R[Rank fusion + optional MiniLM]
+    R -->|Up to 8 chunks| L[Primary model]
+    L --> V{Valid cited answer?}
+    V -->|Yes| A[Answer + GitHub links]
+    V -->|No, fallback available| F[Fallback model]
+    F --> V
+    V -->|No attempts left| N[No evidence or provider error]
+    classDef local fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef answer fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class DB,Q local
+    class L,F model
+    class A answer
 ```
 
 ### Indexing flow
@@ -203,7 +227,16 @@ The API trims inputs and caps URLs at 256 characters and questions at 4,000. It 
 
 ## Tech stack
 
-Versions below come from the checked-in dependency files and the local run. The last column gives a representative file. The reasons describe the job each tool serves in this design.
+**Interface** · React, Vite and FastAPI
+
+**Local search** · Tree-sitter, FastEmbed, Qdrant and SQLite
+
+**Hosted answers** · Gemini with NVIDIA fallback over HTTPX
+
+<details>
+<summary><strong>Versions, design choices and source files</strong></summary>
+
+Versions come from the checked-in dependency files and the local run. The tested setup used npm 11.7.0 alongside Node.js 24.16.0. The last column gives a representative file.
 
 | Tool | Version | What it does | Why it fits | File |
 | --- | --- | --- | --- | --- |
@@ -227,6 +260,8 @@ Versions below come from the checked-in dependency files and the local run. The 
 | lucide-react | 1.96.0 | Draws interface icons | Provides reusable icons as React components | `frontend/src/components/ChatWindow.jsx` |
 | Plain CSS | No package version | Styles the interface | Supports a compact mobile menu without a CSS framework | `frontend/src/styles.css` |
 | pytest | 9.2.0 | Runs automated tests | Provides fixtures, temporary folders and repeatable checks | `tests/conftest.py` |
+
+</details>
 
 ## How the code is searched
 
@@ -252,6 +287,9 @@ These checks establish that the cited range was retrieved. Only a reader can dec
 
 ## How the math works
 
+<details>
+<summary><strong>Cosine similarity, BM25, rank fusion and evaluation metrics</strong></summary>
+
 | Calculation | Rule | Meaning |
 | --- | --- | --- |
 | Dense similarity | `cosine(q,d) = dot(q,d) / (length(q) × length(d))` | Compare the directions of the question vector and chunk vector. Higher scores rank first. |
@@ -264,6 +302,8 @@ These checks establish that the cited range was retrieved. Only a reader can dec
 | Manual citation accuracy | `supported pairs / reviewed pairs` | A pair is one claim and one cited range. No completed reviews means **not measured**. |
 
 The BM25 constants come from the installed FastEmbed defaults. The reference length is 256 tokens. It stays fixed across repositories. Qdrant supplies the rarity term. For fusion, a result ranked second and fifth gets `1/62 + 1/65`. For evaluation, a target at rank 9 contributes `1/9` to reciprocal rank and misses the top-eight cutoff.
+
+</details>
 
 ## Tests and evaluation
 
@@ -310,6 +350,8 @@ The gain came from one CodeCompass question. One Packaging target moved from ran
 
 ### Hello-World timing and automated checks
 
+In the PowerShell example, Gemini `gemini-3.5-flash-lite` returned “The greeting in the README is Hello World!” [Open the cited line ↗](https://github.com/octocat/Hello-World/blob/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d/README#L1-L1)
+
 | Check | Observed result |
 | --- | --- |
 | Repository | [octocat/Hello-World at `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d`](https://github.com/octocat/Hello-World/tree/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d) |
@@ -337,6 +379,9 @@ Each splitter has a 30-line cap for comparison. The app normally uses 100. Line 
 
 ### CodeCompass benchmark
 
+<details>
+<summary><strong>Original 24-question run and repeat measurements</strong></summary>
+
 The first run searched `cli.py` and the Python modules in `api`, `core`, `index`, `ingest` and `query`. It excluded the frontend, evaluation scripts, questions, tests and documentation.
 
 | Retrieval strategy | Hits in first 8 | Recall@8 | MRR through rank 30 |
@@ -350,7 +395,12 @@ Line windows found one more target in the first eight results. Hybrid search had
 
 **Repeat run at [`5ca2694`](https://github.com/yashcodesit/CodeCompass/tree/5ca26940e78d47ebbbe0b374270ecf13f26df981).** On the same date, the same 24 questions and 21 files produced 41 line chunks and 91 AST chunks. All four Recall@8 scores stayed the same. Hybrid MRR changed to **0.5966**. The other three MRR scores matched the table. Hybrid still ranked highest by MRR. The two commits differ in the embedding code, and the runs did not isolate the cause of the change.
 
+</details>
+
 ### Public repository benchmark
+
+<details>
+<summary><strong>Compare the original four strategies on Requests, Flask and Packaging</strong></summary>
 
 The three public runs searched each package's Python source under `src/` separately. Together they covered **29,822 lines in 65 files**. The pooled scores below give each of the 36 questions equal weight and exclude the CodeCompass run.
 
@@ -371,6 +421,8 @@ The three public runs searched each package's Python source under `src/` separat
 | **All questions** | **34 to 34** | **0.7690** | **0.7250** | **7 / 21 / 8** |
 
 Flask's `find_best_app` rose from fifth to second. Requests' `raise_for_status` and `dispatch_hook` both fell from first to seventh. See [all 36 rows of ranks](eval/public/ranks.csv). A dash means the target was outside the top 30. For similar work, try `RERANK=false` and compare it with the default. These small sets cover Python code and one target per question. They do not measure answer quality.
+
+</details>
 
 ### Repeat the checks
 
@@ -496,3 +548,5 @@ The paths are relative to the repository root. Expand the list for one line per 
 For a failed clone, check that Git is on PATH and the URL is a public, nonempty repository root. If the browser cannot reach the API, check port 8000 and the Vite proxy. A static frontend build needs its own `/api` proxy.
 
 See the [architecture and interview guide](docs/ARCHITECTURE.md) for design questions and the [progress log](docs/PROGRESS.md) for the history of test runs.
+
+[Back to quick start ↑](#windows-powershell-setup)

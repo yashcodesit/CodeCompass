@@ -384,3 +384,9 @@ Open a copy of the workbook, follow each source link and enter Yes or No in colu
 - Used the FastAPI ask route at `132a585` on the saved benchmark indexes. The first pass yielded 59 cited responses. CodeCompass question 11 succeeded on a separate submission. Final totals were 55 Gemini and 5 NVIDIA answers. Both previously uncited questions received citations.
 - Compared target positions on the same 60 queries. Protecting the best semantic result increased Recall@8 from 55/60 to 56/60 and MRR through rank 30 from 0.6627 to 0.6641. Use `.\.venv\Scripts\python.exe -m eval.run_eval` for the current tree and `.\.venv\Scripts\python.exe -m eval.run_public` for the pinned public checkouts described in the README. These commands evaluate retrieval without provider calls.
 - Reopened the workbook and checked the saved responses, links, rank columns, formulas and empty verdicts. Citation accuracy remains **not measured** until the 89 claim and source pairs are reviewed by hand.
+
+## README refresh — 2026-12-27
+
+- Updated `README.md` with a live CodeCompass example, links to key sections, a shorter setup path, a simplified diagram and expandable reference tables. The results and review workbook are unchanged.
+- Recorded the checks in `docs/PROGRESS.md`. Open the README on GitHub and follow Quick start to try the web app or CLI.
+- Ran `.\.venv\Scripts\python.exe -m pytest -q` (86 passed in 9.00 seconds) and `npm --prefix frontend run build` (passed in 2.43 seconds). Manual citation review remains open.
