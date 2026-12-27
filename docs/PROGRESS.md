@@ -239,6 +239,38 @@ Open http://127.0.0.1:5173 and choose a snapshot or add a public repository. The
 
 The chat transcript lives in browser memory. Interrupted indexing tasks need a fresh submission. Phase 6 adds evaluation, the README and final architecture notes after approval.
 
+## Phase 6 — retrieval evaluation and documentation
+
+Compared four strategies on the same 24 questions about the Python application. The run used cached local models and temporary Qdrant collections. Saved snapshots and private settings were unchanged.
+
+| File | Change |
+| --- | --- |
+| `eval/questions.json` | Added 24 questions with expected files and function names. |
+| `eval/run_eval.py` | Added label resolution, two chunking baselines, hybrid retrieval, reranking and metric reporting. |
+| `tests/test_eval.py` | Added offline tests for metric calculations, labels, boundaries and end-to-end ranking. |
+| `query/rerank.py` | Allowed the evaluator to request all 30 ranked candidates while keeping the application default of eight. |
+| `README.md` | Added setup, CLI and web usage, privacy, troubleshooting and measured results. |
+| `docs/ARCHITECTURE.md` | Completed the flow diagram, file table, evaluation method and interview questions. |
+| `docs/PROGRESS.md` | Recorded the final phase and benchmark limitations. |
+
+### Run from the project root
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+npm --prefix frontend run build
+.\.venv\Scripts\python.exe -m eval.run_eval
+```
+
+### Verification
+
+- 71 pytest tests passed. The Vite production build succeeded. The offline dependency check found 83 compatible installed packages.
+- The architecture map covered 53 files. The local file links in the README and architecture guide resolved.
+- With Hugging Face offline, 21 source files produced 41 fixed windows and 91 AST chunks at a 30-line limit. Line splitting scored 22/24 hits and 0.6092 MRR. AST scored 21/24 and 0.5414. Hybrid scored 21/24 and 0.6175. Hybrid with reranking scored 21/24 and 0.5694. Hits use rank 8, and MRR uses ranks through 30.
+
+### Scope
+
+All six planned phases are complete. This benchmark covers one Python project and retrieval only. Broader cross-project evaluation and human review of generated answers remain open research questions. The results did not change application defaults.
+
 ## Phase 4 — hybrid search and local reranking
 
 Added BM25 keyword search alongside dense embeddings, fused the results and added optional cross-encoder reranking. Existing provider settings and dense indexes stay in place.

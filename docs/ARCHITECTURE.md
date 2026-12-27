@@ -1,5 +1,24 @@
 # CodeCompass architecture
 
+CodeCompass has two entry points and one shared service. The CLI and the React app use the same snapshot IDs, retrieval settings and citation checks. The evaluation script calls the retrieval components directly to isolate their effect on rank.
+
+```mermaid
+flowchart TD
+    Web[React] --> Client[api.js] --> API[FastAPI] --> Service[Python service]
+    CLI[Terminal] --> Service
+    Service --> Clone[Shallow clone] --> Filter[File filters] --> Split[Tree-sitter or lines]
+    Split --> Dense[Dense embeddings] --> Store[(Local Qdrant)]
+    Split --> BM[BM25] --> Store
+    Service <--> Meta[(SQLite snapshots)]
+    Service --> Search[Question retrieval]
+    Store --> Search --> Fusion[Reciprocal Rank Fusion] --> Rank[Optional MiniLM reranking]
+    Rank --> Prompt[Up to eight chunks] --> Primary[Primary provider]
+    Primary -->|Failure| Fallback[Fallback provider]
+    Primary -->|Claims| Check[Check source ranges]
+    Fallback --> Check
+    Check --> Result[Answer and commit links]
+```
+
 ## Local web app
 
 React calls FastAPI through `frontend/src/api.js`. Vite forwards `/api` to Uvicorn on port 8000. The Python service is shared with the CLI. Keys remain on the server.
@@ -34,6 +53,19 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. The top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
 3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
 4. Pydantic parses the same claim structure for both providers. An explicit empty claims list means no evidence was found. Each claim must cite an exact retrieved path and line range. Invalid citations suppress the answer and links. Neither case triggers another request. The CLI displays the responding model, answer and unique verified links.
+
+## Retrieval evaluation
+
+Run `python -m eval.run_eval` from the root in the project environment. The script reads `cli.py` and the Python files under `api`, `core`, `index`, `ingest` and `query`. It excludes tests, documentation, frontend files and the evaluation questions from the searchable corpus. The benchmark uses the current working tree, so edits can change the results.
+
+Each question supplies a file and function name. Python's standard library parser finds the definition line without running the source. A missing or ambiguous target stops the run. A hit must match the file and include the definition line, even for line windows that have no function metadata.
+
+1. **Lines** uses consecutive 30-line windows and dense search.
+2. **AST** uses Tree-sitter chunks capped at 30 lines with class and function labels where available. Both baselines use the same local Jina model and question vectors.
+3. **AST + hybrid** adds BM25 and combines ranks with the application’s fusion function.
+4. **AST + hybrid + rerank** reorders those same 30 candidates with MiniLM. The benchmark asks for all 30 ranks. The application still sends only eight chunks to the provider.
+
+Each mode has one relevant target per question. Recall@8 is the share found in positions 1–8. Mean reciprocal rank (MRR) averages the inverse of each first matching position through rank 30. A miss contributes zero. A match at rank 9 earns zero for Recall@8 and 1/9 for MRR. Temporary Qdrant stores close before their directories are removed. No LLM runs during scoring.
 
 ## Files
 
@@ -76,7 +108,10 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 | `tests/test_index.py` | Tests CLI output, multiple batches, persistence, failure cleanup, empty input and mocked Voyage calls. |
 | `.gitignore` | Keeps private instructions, secrets, local data and Python caches out of Git. |
 | `.env.example` | Shows the settings and leaves key fields blank. |
-| `requirements.txt` | Pins the parser, Python grammar, settings loader and test runner. |
+| `requirements.txt` | Pins direct Python dependencies for ingestion, retrieval, API calls, serving and tests. |
+| `eval/questions.json` | Lists natural-language questions and their expected Python files and functions. |
+| `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for four strategies. |
+| `tests/test_eval.py` | Checks labels, line boundaries, scoring, missing results and the four retrieval paths. |
 | `core/config.py` | Reads local settings, lets environment variables override them and checks limits. |
 | `core/models.py` | Defines repository, chunk, search result and answer records. |
 | `ingest/clone.py` | Validates the GitHub address, fetches the latest snapshot and records its commit. |
@@ -88,7 +123,7 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 | `tests/test_chunker.py` | Checks decorators, line ranges, large functions and fallback splitting. |
 | `docs/ARCHITECTURE.md` | Explains the design, files and tradeoffs. |
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
-| `README.md` | Existing project overview. |
+| `README.md` | Explains installation, configuration, usage, measured results and troubleshooting. |
 
 ## Design and interview questions
 
@@ -98,7 +133,11 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 
 **Why combine two searches?** Dense vectors can find related concepts when wording differs. BM25 helps with distinctive names and rare terms. Their scores use different scales, so fusion combines positions. A match near the top of both lists receives two contributions.
 
-**Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. The default is `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/). Phase 6 will measure retrieval quality.
+**Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. The default is `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/).
+
+**How could retrieval look good while answers are poor?** The correct definition might appear alongside distractors or omit a dependency. The model may misread the evidence. To investigate, check the expected function's rank, inspect the supplied chunks and review each claim against the cited lines. The [measured results](../README.md#tests-and-evaluation) cover retrieval only.
+
+**What would you change for multiple users?** Add authentication, isolate each user's snapshots, put long jobs in a durable queue and move Qdrant to a service. Enforce size and time limits during cloning and apply retention rules to stored code.
 
 **What does citation validation prove?** The cited range was retrieved from this snapshot. CodeCompass builds links from its stored commit and URL-encoded paths. A model can still misinterpret a real source, so readers should check the linked lines.
 
@@ -112,7 +151,7 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 
 **How much data stays on disk?** The temporary checkout goes away. The index retains eligible source text and vectors in the data directory. Choose a directory outside cloud-synced folders if you want to avoid synchronization. The model cache is separate.
 
-**Why use Python and dataclasses?** Python has bindings for the parser and planned search tools. Frozen dataclasses make the data passed between steps explicit.
+**Why use Python and dataclasses?** Python has bindings for the parser and local search models. Frozen dataclasses make the data passed between steps explicit.
 
 **Why use Git instead of downloading a ZIP?** Git supplies the commit hash. Future links can point to exactly the lines read, even after the default branch changes. A shallow clone reduces history downloads.
 
