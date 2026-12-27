@@ -160,3 +160,18 @@ uv pip install -r requirements.txt
 ### Remaining work
 
 Live provider responses and account permissions were not tested. React is scheduled for Phase 5. Phase 4 retrieval work is still pending.
+
+## Provider diagnostics and live CLI verification
+
+The original two-provider failure hid the reason each request failed. Updated the CLI error details through the shared router.
+
+| File | Change |
+| --- | --- |
+| `query/llm.py` | Reports each provider's HTTP status or failure category without returning raw response bodies. |
+| `tests/test_llm.py` | Checks timeout, network, 503 and account-specific 404 diagnostics and secret handling. |
+| `.env` (ignored) | Selected a working Gemini Flash variant locally after live verification. Repository defaults are unchanged. |
+| `docs/PROGRESS.md` | Recorded the reproduction, tests and remaining provider issue. |
+
+Run `.\.venv\Scripts\python.exe -m pytest -q` and `.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"` with a saved Hello-World ID.
+
+All 57 tests passed. Live Gemini 3.8 Flash returned HTTP 503 and its native endpoint timed out. NVIDIA returned HTTP 404 for a function unavailable to the account. Gemini 3.7 Flash also returned HTTP 503. Gemini 3.5 Flash Lite answered Hello World! and correctly cited README line 1 using the existing index. The NVIDIA fallback still needs access to an available model.

@@ -105,7 +105,26 @@ def test_both_fail(settings: Settings, caplog: pytest.LogCaptureFixture) -> None
     first.assert_called_once()
     second.assert_called_once()
     assert "fake-" not in str(error.value) + caplog.text
+    assert "gemini: network connection failed" in str(error.value)
+    assert "nvidia: timed out after 13s" in str(error.value)
     assert error.value.__context__ is None
+
+
+def test_outage_and_missing_function(settings: Settings) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == gemini.URL:
+            return httpx.Response(503, text="fake-primary")
+        return httpx.Response(404, json={"detail": "Function not found for account fake-backup"})
+
+    with (
+        patch("httpx.HTTPTransport", side_effect=lambda **kw: httpx.MockTransport(respond)),
+        pytest.raises(RuntimeError) as error,
+    ):
+        generate(settings, "question")
+    message = str(error.value)
+    assert "gemini: HTTP 503 (provider unavailable" in message
+    assert "nvidia: HTTP 404 (model unavailable for this account" in message
+    assert "fake-" not in message
 
 
 def test_truncated(settings: Settings) -> None:

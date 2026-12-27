@@ -16,34 +16,61 @@ class Response(BaseModel):
     claims: list[Claim]
 
 
+def _http_reason(response: httpx.Response) -> str:
+    status = response.status_code
+    if status in (401, 403):
+        return "access denied, check the key and model permissions"
+    if status in (404, 410):
+        detail = response.text.lower()
+        if "function" in detail and "not found for" in detail and "account" in detail:
+            return "model unavailable for this account, check access or change models"
+        return "model or endpoint not found"
+    if status == 429:
+        return "rate or quota limit reached"
+    if status >= 500:
+        return "provider unavailable, try again later"
+    return "request rejected"
+
+
 def generate(settings: Settings, prompt: str) -> tuple[Response, str]:
     providers = {
         "gemini": (gemini.generate, settings.gemini_key),
         "nvidia": (nvidia.generate, settings.nvidia_key),
     }
     tried: set[str] = set()
+    failures: list[str] = []
     for provider, model in (
         (settings.primary_provider, settings.primary_model),
         (settings.fallback_provider, settings.fallback_model),
     ):
-        if provider not in providers or not model or model in tried:
+        if provider not in providers or not model:
+            failures.append("Invalid provider or model configuration")
+            continue
+        if model in tried:
             continue
         call, key = providers[provider]
         if not key:
+            failures.append(f"{provider}: missing API key")
             continue
         tried.add(model)
         try:
             raw = call(key, model, prompt, settings.llm_timeout_seconds)
             if not raw or not raw.strip():
-                continue
-            response = Response.model_validate_json(raw)
-            if any(not claim.text.strip() for claim in response.claims):
-                continue
-            return response, model
-        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
-            # Provider error bodies and validation errors can contain sensitive data.
-            continue
-    raise RuntimeError(
-        "Neither answer provider returned a usable response. Check GEMINI_API_KEY, "
-        "NVIDIA_API_KEY, model names and network access, then try again."
-    )
+                reason = "empty or incomplete response"
+            else:
+                response = Response.model_validate_json(raw)
+                if all(claim.text.strip() for claim in response.claims):
+                    return response, model
+                reason = "empty answer text"
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            reason = f"HTTP {status} ({_http_reason(error.response)})"
+        except (httpx.TimeoutException, TimeoutError):
+            reason = f"timed out after {settings.llm_timeout_seconds:g}s"
+        except (httpx.HTTPError, OSError):
+            reason = "network connection failed"
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            reason = "invalid response format"
+        # Never include raw provider exceptions, request headers or response bodies.
+        failures.append(f"{provider}: {reason}")
+    raise RuntimeError("Neither provider could answer. " + ". ".join(failures))
