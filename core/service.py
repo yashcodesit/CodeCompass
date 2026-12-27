@@ -1,4 +1,4 @@
-"""Coordinate ingestion and storage for CLI and API callers and return the indexed Repo."""
+"""Coordinate indexing and questions for CLI and API callers and return Repo or Answer."""
 
 from collections.abc import Iterator
 from contextlib import closing
@@ -8,13 +8,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from core.config import Settings, load_settings
-from core.models import Chunk, Repo
+from core.models import Answer, Chunk, Repo
 from index.embedder import Embedder
 from index.repo_db import RepoDB
 from index.vector_store import VectorStore
 from ingest.chunker import chunk_file
 from ingest.clone import clone_repo
 from ingest.filters import iter_files
+from query.answer import answer
+from query.prompt import build_prompt
+from query.search import search
 
 
 def _chunks(root: Path, settings: Settings) -> Iterator[Chunk]:
@@ -57,3 +60,20 @@ def index_repo(url: str) -> Repo:
             db.save(replace(repo, status="failed"))
             raise
         return ready
+
+
+def ask(repo_id: str, question: str) -> Answer:
+    question = question.strip()
+    if not question:
+        raise ValueError("Enter a question")
+    settings = load_settings()
+    repo = RepoDB(settings.data_dir).get(repo_id)
+    if repo is None:
+        raise ValueError("Unknown repository ID. Use the ID printed by index.")
+    if repo.status != "ready":
+        raise ValueError(f"Repository is not ready (status: {repo.status})")
+    if not settings.anthropic_key.strip():
+        raise ValueError("Set ANTHROPIC_API_KEY in .env to ask questions")
+    results = search(repo, question, settings)
+    chunks = [result.chunk for result in results]
+    return answer(settings, repo, chunks, build_prompt(question, chunks))

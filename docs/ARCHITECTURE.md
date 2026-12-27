@@ -12,12 +12,23 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 5. Save an indexing record in SQLite after cloning. Prefix each chunk with its path and any class and function names. Encode batches with FastEmbed running Jina locally. Selecting Voyage explicitly sends this content to its API.
 6. Store each vector with the original chunk in a Qdrant collection named for the repository ID. Save the final chunk count and ready status in SQLite. On a batch error, remove the partial collection and mark the record failed. The temporary clone is removed when the operation ends.
 
+## Question answering
+
+1. The CLI calls `core.service.ask` with a repository ID and question. The service checks SQLite for a ready snapshot and checks for the Anthropic key.
+2. Search embeds the question with the same model used to index the snapshot. Qdrant ranks up to eight chunks by cosine similarity. The service closes the store before contacting Claude.
+3. Claude receives the question, retrieved source text and citation labels as JSON. Separate system instructions tell Claude to ignore instructions inside the code and answer only from the supplied evidence.
+4. The Anthropic SDK parses a list of claims using a Pydantic schema. Each claim must cite at least one exact retrieved path and line range. Empty claims or an invalid citation produce a fallback answer without links. The CLI prints validated claims and unique source links.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `cli.py` | Runs the index command and prints the repository ID, commit, chunk count and status. |
-| `core/service.py` | Connects cloning, filtering, chunking, embedding and storage in batches of eight. |
+| `cli.py` | Runs index and ask commands and prints snapshot details or cited answers. |
+| `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
+| `query/search.py` | Checks the embedding model and retrieves up to eight matches from the selected snapshot. |
+| `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
+| `query/answer.py` | Requests structured claims from Claude, checks citation ranges and builds GitHub links. |
+| `tests/test_query.py` | Checks search, CLI answers, SDK parsing, error handling and citation validation offline. |
 | `index/embedder.py` | Adds file and symbol names to code and generates local Jina or optional Voyage vectors. |
 | `index/vector_store.py` | Writes, searches and deletes local Qdrant collections with source text and line numbers. |
 | `index/repo_db.py` | Saves and reads repository metadata and indexing status in SQLite. |
@@ -39,6 +50,12 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | `README.md` | Existing project overview. |
 
 ## Design and interview questions
+
+**What does citation validation prove?** The cited range was retrieved from this snapshot. CodeCompass builds links from its stored commit and URL-encoded paths. A model can still misinterpret a real source, so readers should check the linked lines.
+
+**Why structured answers?** A schema separates prose from citations so the program can check each claim before displaying it. See the [Anthropic structured output guide](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) and [model IDs](https://platform.claude.com/docs/en/about-claude/models/overview).
+
+**What leaves the machine?** Asking sends the question and retrieved code to Anthropic. If the selected embedding model is Voyage, Voyage also receives the question for embedding. The local Jina model handles embeddings on this computer.
 
 **Why SQLite and Qdrant?** SQLite looks up exact repository IDs and records the model and revision. Qdrant ranks vectors by cosine similarity and returns their source metadata. Both run locally under `DATA_DIR`. Local Qdrant locks its directory, so run one index command at a time.
 

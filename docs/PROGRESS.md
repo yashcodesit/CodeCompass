@@ -78,3 +78,40 @@ Use the environment created in Phase 1. The first local run downloads the Jina m
 ### Remaining work
 
 Phase 3 adds question answering and citations after approval. Sparse retrieval, reranking, API, frontend and evaluation follow in later phases. No live Voyage calls were made.
+
+## Phase 3 — semantic search and cited answers
+
+Added questions about a saved repository snapshot. The first four files below are new.
+
+| File | Change |
+| --- | --- |
+| `query/search.py` | Checks the embedding model and retrieves up to eight matches from the selected snapshot. |
+| `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
+| `query/answer.py` | Requests structured claims from Claude, checks citation ranges and builds GitHub links. |
+| `tests/test_query.py` | Checks search, CLI answers, SDK parsing, error handling and citation validation offline. |
+| `cli.py` | Added ask with a repository ID and question, answer text and source URLs. |
+| `core/service.py` | Added snapshot checks and connected retrieval, prompting and answer generation. |
+| `requirements.txt` | Pinned Anthropic, Pydantic and the HTTP transport used for offline tests. |
+| `.env.example` | Documented when questions and code go to Claude. |
+| `docs/ARCHITECTURE.md` | Documented the question flow and the limits of citation validation. |
+| `docs/PROGRESS.md` | Recorded Phase 3 commands, checks and remaining work. |
+
+### Try it in PowerShell
+
+Install dependencies in the existing environment. Set `ANTHROPIC_API_KEY` in the local .env file before asking. Keep the embedding model used for indexing. Replace REPO_ID with the ID printed by index.
+
+```powershell
+uv pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe cli.py index https://github.com/octocat/Hello-World
+.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"
+```
+
+### Verification
+
+- Final pytest run passed all 31 tests. An initial run had 28 passes and one failure because the mock targeted the wrong transport. An explicit in-memory httpx2 transport now exercises the SDK request and response parser without network access.
+- Offline Jina search on the saved Hello-World snapshot retrieved README line 1. The CLI correctly reported the missing key. The dependency check passed for 79 packages.
+
+### Remaining work
+
+No Anthropic key was configured, so live Claude generation was not verified. Phase 4 adds keyword retrieval, rank fusion and reranking after approval.
