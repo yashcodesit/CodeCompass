@@ -2,12 +2,16 @@
 
 import logging
 from contextlib import closing
+from threading import Lock
 
 from core.config import Settings
 from core.models import Chunk, Repo, SearchResult
 from index.embedder import Embedder
 from index.vector_store import VectorStore
 from query.rerank import rerank
+
+# Two readers may open the same local directory, especially for legacy indexes.
+_read_lock = Lock()
 
 
 def fuse(dense: list[SearchResult], sparse: list[SearchResult]) -> list[SearchResult]:
@@ -32,7 +36,7 @@ def search(repo: Repo, question: str, settings: Settings) -> list[SearchResult]:
     if repo.model != settings.embedding_model:
         raise ValueError(f"Set EMBEDDING_MODEL={repo.model} to search this index")
     vector = Embedder(settings).question(question)
-    with closing(VectorStore(settings.data_dir, repo.id)) as store:
+    with _read_lock, closing(VectorStore(settings.data_dir, repo.id)) as store:
         dense = store.search(vector, limit=30)
         sparse = store.keyword_search(question, limit=30)
     candidates = fuse(dense, sparse)

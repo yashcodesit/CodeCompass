@@ -30,7 +30,7 @@ class Settings:
 
 def load_settings(path: Path = Path(__file__).resolve().parents[1] / ".env") -> Settings:
     values = {**dotenv_values(path), **os.environ}
-    rerank = (values.get("RERANK") or "true").lower()
+    rerank = (values.get("RERANK") or "false").lower()
     if rerank not in {"true", "false"}:
         raise ValueError("RERANK must be true or false")
     size = int(values.get("MAX_FILE_BYTES") or "500000")
@@ -54,9 +54,9 @@ def load_settings(path: Path = Path(__file__).resolve().parents[1] / ".env") -> 
         nvidia_key=(values.get("NVIDIA_API_KEY") or "").strip(),
         voyage_key=values.get("VOYAGE_API_KEY") or "",
         primary_provider=(values.get("PRIMARY_PROVIDER") or "gemini").strip().lower(),
-        primary_model=(values.get("PRIMARY_MODEL") or "gemini-3.8-flash").strip(),
+        primary_model=(values.get("PRIMARY_MODEL") or "gemini-3.5-flash-lite").strip(),
         fallback_provider=(values.get("FALLBACK_PROVIDER") or "nvidia").strip().lower(),
-        fallback_model=(values.get("FALLBACK_MODEL") or "nvidia/nemotron-3-ultra-550b-a55b").strip(),
+        fallback_model=(values.get("FALLBACK_MODEL") or "nvidia/nemotron-3.5-super-vl-120b-a12b").strip(),
         llm_timeout_seconds=timeout,
         embedding_model=model,
         rerank=rerank == "true",

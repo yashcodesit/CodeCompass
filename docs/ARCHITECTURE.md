@@ -32,7 +32,7 @@ React calls FastAPI through `frontend/src/api.js`. Vite forwards `/api` to Uvico
 
 The UI polls pending jobs every 1.5 seconds. The stages are queued, cloning, indexing, keywords and ready. A failed job can be retried as a new snapshot. The browser remembers the selected ID locally. Chat history lasts until a reload or a new chat. Each question uses its own retrieved evidence.
 
-Run one local Uvicorn worker. A process lock serializes Qdrant access inside the server. Avoid simultaneous CLI operations against the same data directory. Background tasks run in memory. If the server stops during indexing, submit the URL again to start a new job. This app has no user accounts and should stay on loopback.
+Run one local Uvicorn worker. New snapshots get their own Qdrant directory under `DATA_DIR/snapshots/<id>`. The indexer closes the store before marking it ready. Older snapshots still use `DATA_DIR/qdrant`. Searches serialize local database reads, but do not hold the read lock while embedding, reranking or generating an answer. Avoid simultaneous CLI operations against the same data directory. Background tasks run in memory. If the server stops during indexing, submit the URL again to start a new job. This app has no user accounts and should stay on loopback.
 
 ## Indexing data flow
 
@@ -50,8 +50,8 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 ## Question answering
 
 1. The CLI or API calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
-2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. The top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
-3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
+2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. With `RERANK=true`, the top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With the default `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
+3. By default, try `gemini-3.5-flash-lite` first. If unavailable, try `nvidia/nemotron-3.5-super-vl-120b-a12b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
 4. With reranking enabled, search keeps the best semantic match in the first eight results. If absent, it takes slot eight before the prompt is built. The first seven results stay in order. With reranking off, search preserves fusion order.
 5. Pydantic parses the same claim structure for both providers. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. If both providers give invalid citations, the app reports a validation error without exposing the rejected text.
 
@@ -73,7 +73,7 @@ Each mode has one relevant target per question. Recall@8 is the share found in p
 
 ### Public repository comparison
 
-`python -m eval.run_public` evaluates the three pinned packages in the [README](../README.md#public-repository-benchmark). It reads eligible Python files under each package's `src` directory, normalizes line endings and checks a content digest before loading Jina. Tests, documentation and examples outside that directory never enter the index. The runner only parses text from these checkouts. It neither imports packages from them nor runs their code.
+`python -m eval.run_public` evaluates the three pinned packages in the [benchmark guide](BENCHMARKS.md#public-repository-benchmark). It reads eligible Python files under each package's `src` directory, normalizes line endings and checks a content digest before loading Jina. Tests, documentation and examples outside that directory never enter the index. The runner only parses text from these checkouts. It neither imports packages from them nor runs their code.
 
 Each repository has 12 labeled questions and its own isolated collections. The runner groups similarly sized chunks to reduce padding during embedding. It uses six CPU threads for Jina by default. The web app and CLI keep two threads. All five strategies share each question vector. MiniLM only reorders the top 30 hybrid candidates. The final selection step can bring back the best dense hit from outside that set.
 
@@ -139,6 +139,8 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `tests/test_filters.py` | Checks file exclusions, including a simulated symbolic link. |
 | `tests/test_chunker.py` | Checks decorators, line ranges, large functions and fallback splitting. |
 | `docs/ARCHITECTURE.md` | Explains the design, files and tradeoffs. |
+| `LICENSE` | Gives the MIT license terms. |
+| `docs/BENCHMARKS.md` | Records search comparisons, source revisions, citation assessments and reproduction steps. |
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
 | `docs/citation-review.xlsx` | Stores the 60 live responses in Full answers. Citation review links claims to source lines and calculates accuracy from completed verdicts. |
 | `README.md` | Explains installation, configuration, usage, measured results and troubleshooting. |
@@ -151,15 +153,15 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 
 **Why combine two searches?** Dense vectors can find related concepts when wording differs. BM25 helps with distinctive names and rare terms. Their scores use different scales, so fusion combines positions. A match near the top of both lists receives two contributions.
 
-**Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. The default is `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/).
+**Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. When enabled, reranking uses `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/).
 
-**How could retrieval look good while answers are poor?** The correct definition might appear alongside distractors or omit a dependency. The model may misread the evidence. To investigate, check the expected function's rank, inspect the supplied chunks and review each claim against the cited lines. The [measured results](../README.md#tests-and-evaluation) cover retrieval only.
+**How could retrieval look good while answers are poor?** The correct definition might appear alongside distractors or omit a dependency. The model may misread the evidence. To investigate, check the expected function's rank, inspect the supplied chunks and review each claim against the cited lines. The [benchmark guide](BENCHMARKS.md) separates answer quality from retrieval.
 
 **What would you change for multiple users?** Add authentication, isolate each user's snapshots, put long jobs in a durable queue and move Qdrant to a service. Enforce size and time limits during cloning and apply retention rules to stored code.
 
 **What does citation validation prove?** The cited range was retrieved from this snapshot. CodeCompass builds links from its stored commit and URL-encoded paths. A model can still misinterpret a real source, so readers should check the linked lines.
 
-**Why one HTTP client?** Both [Gemini](https://ai.google.dev/gemini-api/docs/openai) and [NVIDIA](https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer) accept OpenAI-compatible chat messages. A shared transport keeps the request and retry rules consistent. The API key goes in the authorization header.
+**Why one HTTP client?** Both [Gemini](https://ai.google.dev/gemini-api/docs/openai) and [NVIDIA](https://docs.api.nvidia.com/nim/reference/llm-apis) accept OpenAI-compatible chat messages. A shared transport keeps the request and retry rules consistent. The API key goes in the authorization header.
 
 **What leaves the machine?** Asking can send the question and retrieved code to both configured providers. Jina embeddings stay local by default. If you selected Voyage for embeddings, it also receives the question for embedding. Changing the answer provider does not require re-indexing.
 
@@ -180,3 +182,116 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 **Why python-dotenv and pytest?** The settings loader reads a local file without changing the process environment. pytest supplies temporary folders and repeatable offline checks.
 
 **What are the limits?** File size checks happen after cloning. Large repositories can still use substantial disk space. Filename filters cannot detect every embedded secret. Minification detection uses filenames and long JavaScript or CSS lines as clues.
+
+## Settings
+
+Environment variables override the root `.env` file. Keep the embedding model used to build each snapshot. Changing the answer model or reranking switch requires no new index.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `DATA_DIR` | `.data` | Folder for SQLite and Qdrant. Relative paths start beside the settings file. |
+| `PRIMARY_PROVIDER`, `PRIMARY_MODEL` | `gemini`, `gemini-3.5-flash-lite` | First provider and model to try. |
+| `FALLBACK_PROVIDER`, `FALLBACK_MODEL` | `nvidia`, `nvidia/nemotron-3.5-super-vl-120b-a12b` | Second provider and model to try. |
+| `GEMINI_API_KEY`, `NVIDIA_API_KEY` | Blank | Each key is used only by its provider. A missing key skips that provider. |
+| `LLM_TIMEOUT_SECONDS` | 60 | Positive HTTP timeout per operation. The whole question can take longer. |
+| `EMBEDDING_MODEL` | `jinaai/jina-embeddings-v2-base-code` | Use local Jina or hosted Voyage. |
+| `VOYAGE_API_KEY` | Blank | Required when selecting `voyage-code-4`. |
+| `RERANK` | `false` | Set to `true` for MiniLM and top semantic protection. |
+| `MAX_FILE_BYTES` | 500000 | Skip larger files after cloning. |
+| `MAX_CHUNK_LINES` | 100 | Maximum lines per application chunk. Benchmarks fix their own cap at 30. |
+
+## Tech stack
+
+**Interface** · React, Vite and FastAPI
+
+**Local search** · Tree-sitter, FastEmbed, Qdrant and SQLite
+
+**Hosted answers** · Gemini with NVIDIA fallback over HTTPX
+
+<details>
+<summary><strong>Versions, design choices and source files</strong></summary>
+
+Versions come from the checked-in dependency files and the local run. The tested setup used npm 11.7.0 alongside Node.js 24.16.0. The last column gives a representative file.
+
+| Tool | Version | What it does | Why it fits | File |
+| --- | --- | --- | --- | --- |
+| Python | 3.12.13 tested | Runs the backend, CLI and benchmarks | All three reuse the same functions and types | `core/service.py` |
+| Git | 2.52.0.windows.1 tested | Downloads a shallow snapshot | Gives each citation a stable revision | `ingest/clone.py` |
+| uv | 0.11.19 tested | Installs Python packages | Creates a separate project environment | `requirements.txt` |
+| python-dotenv | 1.2.5 | Reads local settings | Keeps keys outside the source files | `core/config.py` |
+| Tree-sitter | 0.27.0 | Parses source into a syntax tree | Finds boundaries without running source | `ingest/chunker.py` |
+| tree-sitter-python | 0.25.0 | Supplies the Python grammar | Identifies classes, functions and decorators | `ingest/chunker.py` |
+| FastEmbed | 0.10.0 | Runs Jina, BM25 and MiniLM | One local library handles three model tasks | `index/embedder.py`, `query/rerank.py` |
+| voyageai | 0.6.1 | Calls the optional hosted embedding model | Offers a hosted alternative to local inference | `index/embedder.py` |
+| qdrant-client | 1.21.0 | Stores and searches dense and sparse vectors | Supports local collections with source metadata | `index/vector_store.py` |
+| SQLite | 3.53.1 tested | Persists snapshot records | Looks up IDs and status without a database server | `index/repo_db.py` |
+| HTTPX | 0.29.0 | Sends chat requests | Both providers accept the same message format and retry policy | `query/providers/chat.py` |
+| Pydantic | 2.14.4 | Checks API shapes and model output | Separates claim text from citation lists | `api/schemas.py`, `query/llm.py` |
+| FastAPI | 0.168.5 | Exposes HTTP routes and schedules indexing | Lets the browser poll while work continues | `api/routes.py` |
+| Uvicorn | 0.58.0 | Serves the FastAPI app | Runs the Python web server locally | `api/main.py` |
+| Node.js and npm | 24.16.0 and 11.7.0 tested | Run frontend scripts and install dependencies | Reproduce the locked browser build | `frontend/package-lock.json` |
+| React and React DOM | 19.3.1 each | Render chat, forms and status | Keep per-snapshot UI state in components | `frontend/src/main.jsx`, `frontend/src/App.jsx` |
+| Vite and @vitejs/plugin-react | 8.4.6 and 6.4.0 | Serve and build React | Forward development API requests to Python | `frontend/vite.config.js` |
+| lucide-react | 1.96.0 | Draws interface icons | Provides reusable icons as React components | `frontend/src/components/ChatWindow.jsx` |
+| Plain CSS | No package version | Styles the interface | Supports a compact mobile menu without a CSS framework | `frontend/src/styles.css` |
+| pytest | 9.2.0 | Runs automated tests | Provides fixtures, temporary folders and repeatable checks | `tests/conftest.py` |
+
+</details>
+
+## How the code is searched
+
+### Chunking
+
+A chunk is a piece of source text with its path, first line and last line. Both ends count, and the first line is 1. For Python and Python stub files, Tree-sitter separates module code, functions, methods and class sections. A class section contains the header or code outside methods. It contains the source text itself.
+
+Decorators stay with their definition. Nested functions remain inside the enclosing function. Long sections split at the configured line limit and keep their names. If parsing fails or the file is another text format, the app uses consecutive line windows. It skips blank windows.
+
+### Hybrid search and reranking
+
+The dense encoder sees the path, available class and function names, and chunk text. This helps match a description to code with different wording. BM25 also sees words split out of names such as `verifyAccessToken` and `parse_invoice`. That helps match individual words while retaining the original names.
+
+The two searches use different score scales. CodeCompass combines their positions instead of adding the raw scores. MiniLM can then read each question and candidate together and change their order. It cannot recover a target missing from the fused candidate set. With fewer than two candidates, the app skips the model call.
+
+With reranking enabled, the app keeps the strongest semantic match in the prompt. If MiniLM left it outside the first eight, it moves into slot eight and the previous eighth result drops out of the prompt. This can recover code that uses different words from the question. It can also displace a useful result. With `RERANK=false`, the app keeps the first eight fused results unchanged.
+
+### Citations
+
+Each claim needs at least one exact `path:start-end` label from the retrieved chunks. The validator rejects an answer if a claim is empty, lacks citations, includes an inline URL or line range, or cites an unknown label. It builds links itself using the recorded commit and URL-encoded path, then removes duplicate sources. React renders the answer as text.
+
+These checks establish that the cited range was retrieved. Only a reader can decide whether those lines support the claim in the [manual review](BENCHMARKS.md#manual-citation-review).
+
+## How the math works
+
+<details>
+<summary><strong>Cosine similarity, BM25, rank fusion and evaluation metrics</strong></summary>
+
+| Calculation | Rule | Meaning |
+| --- | --- | --- |
+| Dense similarity | `cosine(q,d) = dot(q,d) / (length(q) × length(d))` | Compare the directions of the question vector and chunk vector. Higher scores rank first. |
+| Keyword rarity | `IDF = ln(1 + (N − df + 0.5) / (df + 0.5))` | Qdrant counts all chunks in the snapshot as N. A term found in fewer chunks (df) gets more weight. |
+| BM25 | `sum(IDF × f × 2.2 / (f + 1.2 × (0.25 + 0.75 × L / 256)))` | Sum over distinct processed query terms. f is how often a term appears in the chunk. L is its processed token count. Repetition helps less with each occurrence. |
+| Reciprocal rank fusion | `score = sum(1 / (60 + rank))` | Add one contribution per list containing the chunk. Ranks start at 1. A missing chunk earns zero from that list. |
+| Reranking | Sort by MiniLM score, highest first, then keep the top semantic hit in the first eight | Insert it once at position 8 if missing, shift later hits down and keep at most 30 for evaluation. |
+| Recall@8 | `questions with the target in the first 8 / all questions` | Each benchmark question has one labeled target. |
+| Mean reciprocal rank (MRR) | `sum(1 / first matching rank) / all questions` | The evaluator checks up to 30 positions. A miss contributes zero. |
+| Manual citation accuracy | `supported pairs / reviewed pairs` | A pair is one claim and one cited range. No completed reviews means **not measured**. |
+
+The BM25 constants come from the installed FastEmbed defaults. The reference length is 256 tokens. It stays fixed across repositories. Qdrant supplies the rarity term. For fusion, a result ranked second and fifth gets `1/62 + 1/65`. For evaluation, a target at rank 9 contributes `1/9` to reciprocal rank and misses the top-eight cutoff.
+
+</details>
+
+## Challenges, limitations and future work
+
+| Current challenge | How the project handles it | Remaining limit or planned change |
+| --- | --- | --- |
+| Repository contents change | Links use the indexed commit. | The snapshot stays fixed. Index again to see later changes. |
+| Very large repositories | The app shallow-clones and skips large individual files. | Filtering happens after cloning. There is no whole-repository size limit. |
+| Code in other languages | Readable files can still be searched by line range. | Only Python has syntax-aware splitting. More language grammars are future work. |
+| Untrusted content | Cloned code is read as text. The prompt treats repository instructions as data. | A model can still misread code or follow misleading text. Review the cited lines. |
+| Sensitive content | Filters skip common environment files. Keys stay in Python. | Filters cannot detect every secret in eligible code. Use only repositories you can share with the configured providers. |
+| Local storage and parallel work | New snapshots use separate directories. Queries share a read lock. | Run a single API worker on loopback. Accounts, a durable queue and multi-user storage are planned. |
+| Interrupted or failed jobs | The UI shows failed jobs and allows another attempt. | Restarting the backend can leave an unfinished record. Submit the URL again. |
+| Model availability | The router reports separate provider errors and can try the fallback. | A listed model may still be unavailable to your account. Check keys, quotas and model access. |
+| Chat continuity | Messages stay visible while switching snapshots in one tab. | Reloading clears the transcript. Persistent history and context across turns are planned. |
+
+For a failed clone, check that Git is on PATH and the URL is a public, nonempty repository root. If the browser cannot reach the API, check port 8000 and the Vite proxy. A static frontend build needs its own `/api` proxy.

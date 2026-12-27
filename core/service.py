@@ -6,7 +6,6 @@ from dataclasses import replace
 from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Lock
 from uuid import uuid4
 
 from core.config import Settings, load_settings
@@ -20,9 +19,6 @@ from ingest.filters import iter_files
 from query.answer import answer
 from query.prompt import build_prompt
 from query.search import search
-
-# Qdrant local mode permits one client per storage directory.
-_store_lock = Lock()
 
 
 def list_repos() -> list[Repo]:
@@ -83,16 +79,17 @@ def index_repo(url: str, *, job: Repo | None = None) -> Repo:
                        model=settings.embedding_model)
         db.save(repo)
         try:
-            with _store_lock, closing(VectorStore(settings.data_dir, repo.id)) as store:
+            with closing(VectorStore(settings.data_dir, repo.id, new_snapshot=True)) as store:
                 try:
                     count = _index(root, settings, store, repo, db)
                     db.save(replace(repo, status="keywords", chunks=count))
                     store.ensure_keywords()
-                    ready = replace(repo, status="ready", chunks=count)
-                    db.save(ready)
                 except Exception:
                     store.delete()
                     raise
+            # Publish only after Qdrant has released the new snapshot's directory.
+            ready = replace(repo, status="ready", chunks=count)
+            db.save(ready)
         except Exception:
             db.save(replace(repo, status="failed"))
             raise
@@ -111,7 +108,6 @@ def ask(repo_id: str, question: str) -> Answer:
         raise ValueError(f"Repository is not ready (status: {repo.status})")
     if not settings.gemini_key and not settings.nvidia_key:
         raise ValueError("Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to ask questions")
-    with _store_lock:
-        results = search(repo, question, settings)
+    results = search(repo, question, settings)
     chunks = [result.chunk for result in results]
     return answer(settings, repo, chunks, build_prompt(question, chunks))

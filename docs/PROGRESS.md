@@ -291,7 +291,7 @@ Ran all four strategies on Requests, Flask and Packaging with 12 new labeled que
 
 ### Run and verify
 
-Follow the [README checkout instructions](../README.md#public-repository-benchmark), then run `.\.venv\Scripts\python.exe -m eval.run_public`. The measured run used cached local models with Hugging Face offline. All 75 tests passed with `.\.venv\Scripts\python.exe -m pytest -q`. An independent calculation from the CSV verified label alignment, the published scores and the identical sets of top-eight hits before and after reranking.
+Follow the [checkout instructions](BENCHMARKS.md#repeat-the-checks), then run `.\.venv\Scripts\python.exe -m eval.run_public`. The measured run used cached local models with Hugging Face offline. All 75 tests passed with `.\.venv\Scripts\python.exe -m pytest -q`. An independent calculation from the CSV verified label alignment, the published scores and the identical sets of top-eight hits before and after reranking.
 
 Hybrid and reranked search both found 34/36 targets in the first eight. Reranking increased MRR on Flask and Packaging and lowered it on Requests. Pooled MRR fell from 0.7690 to 0.7250. The sample covers Python package source and one target function per question. Generated answer quality remains unmeasured. Runtime defaults stayed unchanged.
 
@@ -390,3 +390,28 @@ Open a copy of the workbook, follow each source link and enter Yes or No in colu
 - Updated `README.md` with a live CodeCompass example, links to key sections, a shorter setup path, a simplified diagram and expandable reference tables. The results and review workbook are unchanged.
 - Recorded the checks in `docs/PROGRESS.md`. Open the README on GitHub and follow Quick start to try the web app or CLI.
 - Ran `.\.venv\Scripts\python.exe -m pytest -q` (86 passed in 9.00 seconds) and `npm --prefix frontend run build` (passed in 2.43 seconds). Manual citation review remains open.
+
+## Answer review, concurrent indexing and new defaults — 2026-12-27
+
+| File | Change |
+| --- | --- |
+| `docs/citation-review.xlsx` | Added AI evidence notes and answer ratings separately from human inputs. |
+| `index/vector_store.py` | Creates an isolated local store for each new snapshot and reads older shared stores. |
+| `core/service.py` | Closes the index before publishing the ready status and removes the job-wide lock. |
+| `query/search.py` | Serializes Qdrant reads inside the process without locking generation or indexing. |
+| `tests/test_index.py` | Pauses indexing and checks that a question about a new or legacy ready snapshot completes. |
+| `core/config.py` | Defaults to the tested Gemini and NVIDIA models with hybrid search alone. |
+| `.env.example` | Matches the new defaults without storing keys. |
+| `tests/test_config.py` | Checks model defaults, example parity and the reranking override. |
+| `README.md` | Shortens setup and links to detailed documentation. |
+| `docs/BENCHMARKS.md` | Collects benchmark results, review criteria, tradeoffs and reproduction steps. |
+| `docs/ARCHITECTURE.md` | Updates the storage and search design and preserves the reference tables. |
+| `LICENSE` | Adds the MIT license. |
+| `docs/PROGRESS.md` | Records verification and updates the benchmark link. |
+
+### Verification
+
+- Ran `.\.venv\Scripts\python.exe -m pytest -q` (89 passed in 19.97 seconds) and `npm --prefix frontend run build` (passed in 2.30 seconds).
+- Replayed all 60 saved questions through search with the example configuration, cached Jina encoder and no LLM calls. All top-eight target ranks matched the saved hybrid results. Hybrid found 55 targets versus 56 with reranking and semantic protection.
+- Read the pinned source ranges for all 89 pairs. The AI review marked 56 pairs supported and 47 of 60 answers full. Reopened the workbook and checked source data, verdicts and formulas. Human review and a fresh live answer evaluation with reranking disabled remain open.
+- For an existing setup, set `RERANK=false` in the local environment to use the new default. Start the API as described in the README, index another project and ask about a ready snapshot.

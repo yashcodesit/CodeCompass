@@ -10,8 +10,16 @@ from index.embedder import bm25, document_text, keyword_text
 
 
 class VectorStore:
-    def __init__(self, directory: Path, repo_id: str) -> None:
-        self.client = QdrantClient(path=str(directory / "qdrant"))
+    def __init__(self, directory: Path, repo_id: str, *, new_snapshot: bool = False) -> None:
+        # Local Qdrant locks an entire directory, even for unrelated collections.
+        if not repo_id.isalnum():
+            raise ValueError("Invalid snapshot ID")
+        snapshot = directory / "snapshots" / repo_id
+        if new_snapshot:
+            snapshot.mkdir(parents=True, exist_ok=False)
+        # Older snapshots share a directory and remain readable without re-indexing.
+        storage = snapshot if snapshot.is_dir() else directory / "qdrant"
+        self.client = QdrantClient(path=str(storage))
         self.collection = f"repo_{repo_id}"
         self.keywords = f"bm25_{repo_id}"
 

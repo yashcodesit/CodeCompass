@@ -1,7 +1,9 @@
 """Exercise the indexing command with local storage and report persistence or cleanup errors."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Event
 from unittest.mock import Mock, patch
 
 import pytest
@@ -9,7 +11,7 @@ import pytest
 import cli
 from core import service
 from core.config import JINA, VOYAGE, load_settings
-from core.models import Chunk, Repo
+from core.models import Answer, Chunk, Repo
 from index.embedder import Embedder, document_text
 from index.repo_db import RepoDB
 from index.vector_store import VectorStore
@@ -54,6 +56,45 @@ def test_index(project: Mock, tmp_path: Path, capsys: pytest.CaptureFixture[str]
         assert hits[0].chunk.function_name == "f8"
         assert hits[0].chunk.start_line == 10
         assert hits[0].score == pytest.approx(1)
+
+
+@pytest.mark.usefixtures("offline_bm25")
+@pytest.mark.parametrize("legacy", [True, False])
+def test_ask_during_index(project: Mock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                          legacy: bool) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "fake")
+    monkeypatch.setenv("RERANK", "false")
+    ready = Repo("ready", URL, "123", "ready", JINA, 1)
+    chunk = Chunk("main.py", 1, 1, "def hello(): pass", "function")
+    with closing(VectorStore(tmp_path, ready.id, new_snapshot=not legacy)) as store:
+        store.save([chunk], [[1.0, 0.0]], 0)
+        store.ensure_keywords()
+    RepoDB(tmp_path).save(ready)
+    started, release = Event(), Event()
+
+    def pause(chunks: list[Chunk]) -> list[list[float]]:
+        started.set()
+        assert release.wait(15)
+        return [[1.0, 0.0]] * len(chunks)
+
+    project.documents.side_effect = pause
+    with (
+        patch("query.search.Embedder") as encoder,
+        patch.object(service, "answer", return_value=Answer("hello", (chunk,), ())) as reply,
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        encoder.return_value.question.return_value = [1.0, 0.0]
+        indexing = pool.submit(service.index_repo, URL)
+        try:
+            assert started.wait(5)
+            result = pool.submit(service.ask, ready.id, "hello").result(timeout=5)
+            assert result.text == "hello" and reply.call_args.args[2] == [chunk]
+            assert not indexing.done()
+            with pytest.raises(ValueError, match="not ready"):
+                service.ask("example", "hello")
+        finally:
+            release.set()
+        assert indexing.result(timeout=5).status == "ready"
 
 
 def test_failure(project: Mock, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

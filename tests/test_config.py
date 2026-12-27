@@ -17,11 +17,23 @@ def test_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.gemini_key == "hidden123"
     assert settings.nvidia_key == "hidden456"
     assert "hidden" not in repr(settings)
-    assert settings.primary_model == "gemini-3.8-flash"
-    assert settings.fallback_model == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert settings.primary_model == "gemini-3.5-flash-lite"
+    assert settings.fallback_model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert settings.llm_timeout_seconds == 60
     assert not settings.rerank
     assert settings.max_chunk_lines == 9
     monkeypatch.setenv("MAX_CHUNK_LINES", "0")
     with pytest.raises(ValueError):
         load_settings(path)
+
+
+def test_example_matches_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("PRIMARY_MODEL", "FALLBACK_MODEL", "RERANK"):
+        monkeypatch.delenv(key, raising=False)
+    defaults = load_settings(tmp_path / ".env")
+    example = load_settings(Path(".env.example"))
+    assert defaults.primary_model == example.primary_model
+    assert defaults.fallback_model == example.fallback_model
+    assert not defaults.rerank and not example.rerank
+    monkeypatch.setenv("RERANK", "true")
+    assert load_settings(Path(".env.example")).rerank
