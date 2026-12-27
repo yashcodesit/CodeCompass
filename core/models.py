@@ -9,6 +9,8 @@ class Repo:
     url: str
     commit: str
     status: str
+    model: str = ""
+    chunks: int = 0
 
 
 @dataclass(frozen=True)

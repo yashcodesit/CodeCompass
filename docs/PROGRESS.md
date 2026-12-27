@@ -39,3 +39,42 @@ Use Python 3.11 or newer and Git. No API key is needed. For a fresh environment 
 ### Remaining work
 
 The helpers are independent. Phase 2 will connect them to embeddings, storage and CLI indexing after approval. Search, answers, the web app and evaluation follow later.
+
+## Phase 2 — persistent indexing
+
+Added a terminal command for indexing public repositories and retaining searchable snapshots. The first six files below are new.
+
+| File | Change |
+| --- | --- |
+| `cli.py` | Runs the index command and prints the repository ID, commit, chunk count and status. |
+| `core/service.py` | Connects cloning, filtering, chunking, embedding and storage in batches of eight. |
+| `index/embedder.py` | Adds file and symbol names to code and generates local Jina or optional Voyage vectors. |
+| `index/vector_store.py` | Writes, searches and deletes local Qdrant collections with source text and line numbers. |
+| `index/repo_db.py` | Saves and reads repository metadata and indexing status in SQLite. |
+| `tests/test_index.py` | Tests CLI output, multiple batches, persistence, failure cleanup, empty input and mocked Voyage calls. |
+| `core/config.py` | Added the storage path and validation of model and Voyage credentials. |
+| `core/models.py` | Added the embedding model and chunk count to Repo. |
+| `.env.example` | Documented local storage and the optional hosted provider. |
+| `requirements.txt` | Pinned FastEmbed, Qdrant client and Voyage SDK versions. |
+| `docs/ARCHITECTURE.md` | Explained the full indexing flow, storage choices and local limitations. |
+| `docs/PROGRESS.md` | Recorded Phase 2 commands and verification. |
+
+### Try it in PowerShell
+
+```powershell
+uv pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe cli.py index https://github.com/octocat/Hello-World
+```
+
+Use the environment created in Phase 1. The first local run downloads the Jina model. Save the printed ID for future questions. The default data folder is `.data`. To use hosted embeddings, set `EMBEDDING_MODEL=voyage-code-4` and `VOYAGE_API_KEY` in .env. This sends source chunks to Voyage.
+
+### Verification
+
+- 20 pytest tests passed on Windows with Python 3.12.13. The storage tests used real Qdrant and SQLite with deterministic vectors. Voyage was mocked.
+- `uv pip check --offline` verified 75 installed packages.
+- Live CLI indexing of octocat/Hello-World at `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d` produced one chunk and a ready record using local Jina. A separate process reopened the index with Hugging Face offline and retrieved README line 1 for “hello world”.
+
+### Remaining work
+
+Phase 3 adds question answering and citations after approval. Sparse retrieval, reranking, API, frontend and evaluation follow in later phases. No live Voyage calls were made.

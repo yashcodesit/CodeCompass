@@ -1,18 +1,27 @@
 # CodeCompass architecture
 
-## Phase 1 data flow
+## Indexing data flow
 
-The ingestion functions can be called directly. A shared service will connect them in Phase 2.
+The CLI passes the URL to `core.service.index_repo`. Only the service coordinates the following steps.
 
 1. Load settings. The default limits are 500,000 bytes per file and 100 lines per chunk.
 2. Pass an HTTPS GitHub repository URL and a new folder path to the clone helper. Git downloads a shallow snapshot. The returned record identifies the exact commit.
 3. Walk that folder and read eligible files as data. Never import or run the downloaded code.
 4. Pass each path and its text to the chunker. Python module code, decorated functions, class summaries and methods get separate ranges. A class summary contains its header and other code outside methods. Nested functions stay with their enclosing function. Other text and unparseable Python use line windows.
 
+5. Save an indexing record in SQLite after cloning. Prefix each chunk with its path and any class and function names. Encode batches with FastEmbed running Jina locally. Selecting Voyage explicitly sends this content to its API.
+6. Store each vector with the original chunk in a Qdrant collection named for the repository ID. Save the final chunk count and ready status in SQLite. On a batch error, remove the partial collection and mark the record failed. The temporary clone is removed when the operation ends.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
+| `cli.py` | Runs the index command and prints the repository ID, commit, chunk count and status. |
+| `core/service.py` | Connects cloning, filtering, chunking, embedding and storage in batches of eight. |
+| `index/embedder.py` | Adds file and symbol names to code and generates local Jina or optional Voyage vectors. |
+| `index/vector_store.py` | Writes, searches and deletes local Qdrant collections with source text and line numbers. |
+| `index/repo_db.py` | Saves and reads repository metadata and indexing status in SQLite. |
+| `tests/test_index.py` | Tests CLI output, multiple batches, persistence, failure cleanup, empty input and mocked Voyage calls. |
 | `.gitignore` | Keeps private instructions, secrets, local data and Python caches out of Git. |
 | `.env.example` | Shows the settings and leaves key fields blank. |
 | `requirements.txt` | Pins the parser, Python grammar, settings loader and test runner. |
@@ -30,6 +39,12 @@ The ingestion functions can be called directly. A shared service will connect th
 | `README.md` | Existing project overview. |
 
 ## Design and interview questions
+
+**Why SQLite and Qdrant?** SQLite looks up exact repository IDs and records the model and revision. Qdrant ranks vectors by cosine similarity and returns their source metadata. Both run locally under `DATA_DIR`. Local Qdrant locks its directory, so run one index command at a time.
+
+**Why save the embedding model?** Queries need the same vector space as the documents. The default Jina model runs locally via FastEmbed and produces 768 dimensions. Voyage is an optional hosted alternative. Each indexing run creates a separate snapshot, even for the same URL.
+
+**How much data stays on disk?** The temporary checkout goes away. The index retains eligible source text and vectors in the data directory. Choose a directory outside cloud-synced folders if you want to avoid synchronization. The model cache is separate.
 
 **Why use Python and dataclasses?** Python has bindings for the parser and planned search tools. Frozen dataclasses make the data passed between steps explicit.
 

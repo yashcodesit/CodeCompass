@@ -1,5 +1,8 @@
-# Install Phase 1 libraries and the test runner with pip.
+# Install indexing libraries and the test runner with pip.
 tree-sitter==0.27.0
 tree-sitter-python==0.25.0
 python-dotenv==1.2.5
 pytest==9.2.0
+fastembed==0.10.0
+qdrant-client==1.21.0
+voyageai==0.6.1

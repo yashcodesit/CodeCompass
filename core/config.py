@@ -6,9 +6,13 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+JINA = "jinaai/jina-embeddings-v2-base-code"
+VOYAGE = "voyage-code-4"
+
 
 @dataclass(frozen=True)
 class Settings:
+    data_dir: Path
     anthropic_key: str = field(repr=False)
     voyage_key: str = field(repr=False)
     anthropic_model: str
@@ -27,11 +31,17 @@ def load_settings(path: Path = Path(__file__).resolve().parents[1] / ".env") -> 
     lines = int(values.get("MAX_CHUNK_LINES") or "100")
     if min(size, lines) < 1:
         raise ValueError("File and chunk limits must be positive")
+    model = values.get("EMBEDDING_MODEL") or JINA
+    if model not in {JINA, VOYAGE}:
+        raise ValueError(f"EMBEDDING_MODEL must be {JINA} or {VOYAGE}")
+    if model == VOYAGE and not (values.get("VOYAGE_API_KEY") or "").strip():
+        raise ValueError("Set VOYAGE_API_KEY to use voyage-code-4")
     return Settings(
+        data_dir=path.parent / (values.get("DATA_DIR") or ".data"),
         anthropic_key=values.get("ANTHROPIC_API_KEY") or "",
         voyage_key=values.get("VOYAGE_API_KEY") or "",
         anthropic_model=values.get("ANTHROPIC_MODEL") or "claude-sonnet-5-6",
-        embedding_model=values.get("EMBEDDING_MODEL") or "jinaai/jina-embeddings-v2-base-code",
+        embedding_model=model,
         rerank=rerank == "true",
         max_file_bytes=size,
         max_chunk_lines=lines,
