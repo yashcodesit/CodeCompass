@@ -14,10 +14,10 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 
 ## Question answering
 
-1. The CLI calls `core.service.ask` with a repository ID and question. The service checks SQLite for a ready snapshot and checks for the Anthropic key.
-2. Search embeds the question with the same model used to index the snapshot. Qdrant ranks up to eight chunks by cosine similarity. The service closes the store before contacting Claude.
-3. Claude receives the question, retrieved source text and citation labels as JSON. Separate system instructions tell Claude to ignore instructions inside the code and answer only from the supplied evidence.
-4. The Anthropic SDK parses a list of claims using a Pydantic schema. Each claim must cite at least one exact retrieved path and line range. Empty claims or an invalid citation produce a fallback answer without links. The CLI prints validated claims and unique source links.
+1. The CLI calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
+2. Search uses the existing embedding model and retrieves up to eight chunks from Qdrant once. The service closes the store and builds one JSON prompt with evidence and separate system instructions.
+3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
+4. Pydantic parses the same claim structure for both providers. An explicit empty claims list means no evidence was found. Each claim must cite an exact retrieved path and line range. Invalid citations suppress the answer and links. Neither case triggers another request. The CLI displays the responding model, answer and unique verified links.
 
 ## Files
 
@@ -27,8 +27,13 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
 | `query/search.py` | Checks the embedding model and retrieves up to eight matches from the selected snapshot. |
 | `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
-| `query/answer.py` | Requests structured claims from Claude, checks citation ranges and builds GitHub links. |
-| `tests/test_query.py` | Checks search, CLI answers, SDK parsing, error handling and citation validation offline. |
+| `query/answer.py` | Checks citation ranges and builds GitHub links for either model. |
+| `tests/test_query.py` | Checks search, CLI model names, errors and citation validation offline. |
+| `query/llm.py` | Tries each configured model once and returns structured claims and the selected model. |
+| `query/providers/chat.py` | Sends one authenticated HTTP request with redirects and retries disabled. |
+| `query/providers/gemini.py` | Calls the Gemini OpenAI-compatible endpoint in JSON mode. |
+| `query/providers/nvidia.py` | Calls NVIDIA chat completions with Nemotron reasoning disabled. |
+| `tests/test_llm.py` | Simulates provider failures and checks call order, timeouts, credentials and no retries. |
 | `index/embedder.py` | Adds file and symbol names to code and generates local Jina or optional Voyage vectors. |
 | `index/vector_store.py` | Writes, searches and deletes local Qdrant collections with source text and line numbers. |
 | `index/repo_db.py` | Saves and reads repository metadata and indexing status in SQLite. |
@@ -53,9 +58,9 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 
 **What does citation validation prove?** The cited range was retrieved from this snapshot. CodeCompass builds links from its stored commit and URL-encoded paths. A model can still misinterpret a real source, so readers should check the linked lines.
 
-**Why structured answers?** A schema separates prose from citations so the program can check each claim before displaying it. See the [Anthropic structured output guide](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) and [model IDs](https://platform.claude.com/docs/en/about-claude/models/overview).
+**Why one HTTP client?** Both [Gemini](https://ai.google.dev/gemini-api/docs/openai) and [NVIDIA](https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer) accept OpenAI-compatible chat messages. A shared transport keeps the request and retry rules consistent. The API key goes in the authorization header.
 
-**What leaves the machine?** Asking sends the question and retrieved code to Anthropic. If the selected embedding model is Voyage, Voyage also receives the question for embedding. The local Jina model handles embeddings on this computer.
+**What leaves the machine?** Asking can send the question and retrieved code to both configured providers. Jina embeddings stay local by default. If you selected Voyage for embeddings, it also receives the question for embedding. Changing the answer provider does not require re-indexing.
 
 **Why SQLite and Qdrant?** SQLite looks up exact repository IDs and records the model and revision. Qdrant ranks vectors by cosine similarity and returns their source metadata. Both run locally under `DATA_DIR`. Local Qdrant locks its directory, so run one index command at a time.
 

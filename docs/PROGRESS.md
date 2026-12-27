@@ -115,3 +115,48 @@ uv pip install -r requirements.txt
 ### Remaining work
 
 No Anthropic key was configured, so live Claude generation was not verified. Phase 4 adds keyword retrieval, rank fusion and reranking after approval.
+
+## After Phase 3 — Gemini with NVIDIA fallback
+
+Replaced the Phase 3 Claude setup. The existing Jina model, repository records and vector collections are unchanged. The first five files are new.
+
+| File | Change |
+| --- | --- |
+| `query/llm.py` | Tries each configured model once and returns structured claims and the selected model. |
+| `query/providers/chat.py` | Sends one authenticated HTTP request with redirects and retries disabled. |
+| `query/providers/gemini.py` | Calls the Gemini OpenAI-compatible endpoint in JSON mode. |
+| `query/providers/nvidia.py` | Calls NVIDIA chat completions with Nemotron reasoning disabled. |
+| `tests/test_llm.py` | Simulates provider failures and checks call order, timeouts, credentials and no retries. |
+| `core/config.py` | Reads primary and fallback settings, hides keys and checks the timeout. |
+| `core/models.py` | Records the answering model on Answer. |
+| `core/service.py` | Accepts either provider key before retrieving evidence. |
+| `query/prompt.py` | Specifies a shared JSON claim format. |
+| `query/answer.py` | Applies the existing citation checks to either provider's output. |
+| `cli.py` | Shows the responding model above the answer. |
+| `.env.example` | Lists the new defaults and blank provider keys. |
+| `.env` (local only) | Preserved the malformed endpoint line as a comment and set the 60-second timeout. |
+| `requirements.txt` | Uses pinned HTTPX for the two REST endpoints and removes the old SDK requirement. |
+| `tests/test_config.py` | Checks the new defaults and key privacy. |
+| `tests/test_query.py` | Exercises CLI attribution and shared citations with both providers. |
+| `docs/ARCHITECTURE.md` | Describes fallback order, privacy and validation. |
+| `docs/PROGRESS.md` | Records migration steps and verification. |
+
+### Try it in PowerShell
+
+Use the existing index. Set GEMINI_API_KEY and NVIDIA_API_KEY in the ignored .env file for full fallback coverage. Replace REPO_ID with a saved ID. A live question can send the retrieved chunks to both services and incur charges.
+
+```powershell
+uv pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"
+```
+
+### Verification
+
+- 56 tests passed. Fake providers and HTTP transports covered primary success, missing credentials, timeout, network errors, HTTP errors, empty or incomplete responses, duplicate attempts and both providers failing.
+- An offline CLI check used the existing Hello-World index and real local Jina retrieval. Simulated Gemini timeout and NVIDIA success produced the NVIDIA model label and the saved commit's README line 1 link. The two prompts matched.
+- The offline dependency check passed for 79 installed packages. Git ignored .env and both local instruction files.
+
+### Remaining work
+
+Live provider responses and account permissions were not tested. React is scheduled for Phase 5. Phase 4 retrieval work is still pending.

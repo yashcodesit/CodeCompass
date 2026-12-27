@@ -6,6 +6,5 @@ pytest==9.2.0
 fastembed==0.10.0
 qdrant-client==1.21.0
 voyageai==0.6.1
-anthropic==2.25.0
 pydantic==2.14.4
-httpx2==2.18.2
+httpx==0.29.0

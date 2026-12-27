@@ -19,6 +19,8 @@ def main(args: list[str] | None = None) -> int:
     try:
         if options.command == "ask":
             result = ask(options.repo_id, options.question)
+            if result.model:
+                print(f"Answered by: {result.model}")
             print(result.text)
             for link in result.links:
                 print(link)

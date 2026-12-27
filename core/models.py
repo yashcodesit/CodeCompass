@@ -35,3 +35,4 @@ class Answer:
     text: str
     sources: tuple[Chunk, ...]
     links: tuple[str, ...]
+    model: str = ""

@@ -72,8 +72,8 @@ def ask(repo_id: str, question: str) -> Answer:
         raise ValueError("Unknown repository ID. Use the ID printed by index.")
     if repo.status != "ready":
         raise ValueError(f"Repository is not ready (status: {repo.status})")
-    if not settings.anthropic_key.strip():
-        raise ValueError("Set ANTHROPIC_API_KEY in .env to ask questions")
+    if not settings.gemini_key and not settings.nvidia_key:
+        raise ValueError("Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to ask questions")
     results = search(repo, question, settings)
     chunks = [result.chunk for result in results]
     return answer(settings, repo, chunks, build_prompt(question, chunks))
