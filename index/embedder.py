@@ -35,7 +35,7 @@ def document_text(chunk: Chunk) -> str:
 
 
 class Embedder:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, *, threads: int = 2) -> None:
         self.model = settings.embedding_model
         if self.model == VOYAGE:
             from voyageai import Client
@@ -44,7 +44,7 @@ class Embedder:
         else:
             from fastembed import TextEmbedding
 
-            self.local = TextEmbedding(model_name=self.model, threads=2)
+            self.local = TextEmbedding(model_name=self.model, threads=threads)
 
     def _encode(self, texts: list[str], input_type: str) -> list[list[float]]:
         if self.model == VOYAGE:

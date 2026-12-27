@@ -271,6 +271,30 @@ npm --prefix frontend run build
 
 All six planned phases are complete. This benchmark covers one Python project and retrieval only. Broader cross-project evaluation and human review of generated answers remain open research questions. The results did not change application defaults.
 
+## Public repository benchmark
+
+Ran all four strategies on Requests, Flask and Packaging with 12 new labeled questions per package. The 65 Python files contained 29,822 lines. Each local checkout stayed in the ignored `.data/benchmarks` directory. No cloned code was executed.
+
+| File | Change |
+| --- | --- |
+| `eval/public/requests.json` | Added HTTP client questions with expected files and functions. |
+| `eval/public/flask.json` | Added framework questions with expected files and functions. |
+| `eval/public/packaging.json` | Added distribution and version questions with expected files and functions. |
+| `eval/run_public.py` | Checks input digests, runs each repository separately and reports pooled metrics and paired changes. |
+| `eval/public/ranks.csv` | Saved the 36 sets of first-match ranks for independent checking. |
+| `eval/run_eval.py` | Added optional batching by chunk size and progress output for larger runs. |
+| `index/embedder.py` | Made the embedding thread count configurable while retaining the two-thread application default. |
+| `tests/test_eval.py` | Tested source validation, public labels, size grouping and rank comparisons. |
+| `README.md` | Added pinned snapshots, reproduction steps, scores and interpretation. |
+| `docs/ARCHITECTURE.md` | Documented the paired design and added the public evaluation files. |
+| `docs/PROGRESS.md` | Recorded inputs, results, checks and limitations. |
+
+### Run and verify
+
+Follow the [README checkout instructions](../README.md#public-repository-benchmark), then run `.\.venv\Scripts\python.exe -m eval.run_public`. The measured run used cached local models with Hugging Face offline. All 75 tests passed with `.\.venv\Scripts\python.exe -m pytest -q`. An independent calculation from the CSV verified label alignment, the published scores and the identical sets of top-eight hits before and after reranking.
+
+Hybrid and reranked search both found 34/36 targets in the first eight. Reranking increased MRR on Flask and Packaging and lowered it on Requests. Pooled MRR fell from 0.7690 to 0.7250. The sample covers Python package source and one target function per question. Generated answer quality remains unmeasured. Runtime defaults stayed unchanged.
+
 ## Phase 4 — hybrid search and local reranking
 
 Added BM25 keyword search alongside dense embeddings, fused the results and added optional cross-encoder reranking. Existing provider settings and dense indexes stay in place.

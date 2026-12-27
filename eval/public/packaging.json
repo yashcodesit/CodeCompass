@@ -1,0 +1,14 @@
+[
+  {"question":"How do wheel filenames get split into project name, version, build and compatibility tags?","file":"src/packaging/utils.py","function":"parse_wheel_filename"},
+  {"question":"Which code makes distribution names with hyphens, periods and underscores comparable?","file":"src/packaging/utils.py","function":"canonicalize_name"},
+  {"question":"Where are the name and version extracted from a source distribution archive filename?","file":"src/packaging/utils.py","function":"parse_sdist_filename"},
+  {"question":"What expands a compressed wheel tag string into individual tag objects?","file":"src/packaging/tags.py","function":"parse_tag"},
+  {"question":"How are supported macOS wheel platforms enumerated for a given architecture?","file":"src/packaging/tags.py","function":"mac_platforms"},
+  {"question":"Where are the compatibility tags specific to CPython generated?","file":"src/packaging/tags.py","function":"cpython_tags"},
+  {"question":"What supplies the default interpreter and platform values for evaluating environment markers?","file":"src/packaging/markers.py","function":"default_environment"},
+  {"question":"How are nested marker comparisons combined using AND and OR?","file":"src/packaging/markers.py","function":"_evaluate_markers"},
+  {"question":"Which function parses raw email style package metadata and separates unrecognized fields?","file":"src/packaging/metadata.py","function":"parse_email"},
+  {"question":"Where are project URL metadata entries separated into labels and URLs?","file":"src/packaging/metadata.py","function":"_parse_project_urls"},
+  {"question":"How does a version object decide whether a release is a prerelease?","file":"src/packaging/version.py","function":"is_prerelease"},
+  {"question":"Which method detects an impossible combination of version constraints?","file":"src/packaging/specifiers.py","function":"is_unsatisfiable"}
+]

@@ -85,7 +85,8 @@ def metrics(ranks: list[int | None]) -> tuple[float, float]:
     return recall, mrr
 
 
-def evaluate(files: dict[str, str], cases: list[Question], encoder: Embedder) -> dict[str, list[int | None]]:
+def evaluate(files: dict[str, str], cases: list[Question], encoder: Embedder,
+             *, batch_by_size: bool = False) -> dict[str, list[int | None]]:
     ranks: dict[str, list[int | None]] = {name: [] for name in STRATEGIES}
     vectors = [encoder.question(case.question) for case in cases]
     for mode in ("Lines", "AST"):
@@ -96,10 +97,15 @@ def evaluate(files: dict[str, str], cases: list[Question], encoder: Embedder) ->
             else:
                 chunks.extend(chunk_file(path, text, WINDOW))
         print(f"{mode}: {len(chunks)} chunks", flush=True)
+        if batch_by_size:
+            # Reduce padding on larger corpora by embedding similarly sized chunks together.
+            chunks.sort(key=lambda chunk: len(chunk.text))
         with TemporaryDirectory() as tmp, closing(VectorStore(Path(tmp), mode)) as store:
             for offset in range(0, len(chunks), 8):
                 batch = chunks[offset:offset + 8]
                 store.save(batch, encoder.documents(batch), offset)
+                if batch_by_size and (offset % 80 == 72 or offset + 8 >= len(chunks)):
+                    print(f"  Embedded {offset + len(batch)}/{len(chunks)}", flush=True)
             for case, vector in zip(cases, vectors, strict=True):
                 dense = store.search(vector, limit=30)
                 ranks[mode].append(first_rank(case, dense))

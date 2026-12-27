@@ -1,5 +1,7 @@
 """Check benchmark labels, metrics and all retrieval paths offline for pytest."""
 
+import hashlib
+import json
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -7,8 +9,9 @@ import pytest
 
 from core.models import Chunk, SearchResult
 from eval.run_eval import (
-    STRATEGIES, WINDOW, Question, corpus, evaluate, first_rank, line_chunks, metrics, questions,
+    ROOT, STRATEGIES, WINDOW, Question, corpus, evaluate, first_rank, line_chunks, metrics, questions,
 )
+from eval.run_public import PACKAGES, sources, summarize
 
 
 def test_metrics() -> None:
@@ -49,7 +52,8 @@ def test_invalid_label(tmp_path: Path, source: str) -> None:
 
 
 @pytest.mark.usefixtures("offline_bm25")
-def test_pipeline() -> None:
+@pytest.mark.parametrize("by_size", [False, True])
+def test_pipeline(by_size: bool) -> None:
     files = {"app.py": "def login(): pass\ndef logout(): pass"}
     cases = [Question("login", "app.py", "login", 1)]
     encoder = Mock()
@@ -59,8 +63,41 @@ def test_pipeline() -> None:
     ]
     with patch("query.rerank._model") as model:
         model.return_value.rerank.return_value = [0.0, 1.0]
-        results = evaluate(files, cases, encoder)
+        results = evaluate(files, cases, encoder, batch_by_size=by_size)
     assert list(results) == list(STRATEGIES)
     assert list(results.values()) == [[1], [1], [1], [2]]
     encoder.question.assert_called_once_with("login")
     assert encoder.documents.call_count == 2
+
+
+def test_external_sources(tmp_path: Path) -> None:
+    folder = tmp_path / "src/demo"
+    folder.mkdir(parents=True)
+    source = folder / "code.py"
+    source.write_bytes(b"raise RuntimeError()\r\n")
+    (folder / "other.txt").write_text("ignored")
+    (tmp_path / "test.py").write_text("ignored")
+    files = {"src/demo/code.py": "raise RuntimeError()\n"}
+    digest = hashlib.sha256(json.dumps(files).encode()).hexdigest()
+    assert sources(tmp_path, "demo", digest) == files
+    source.write_text("changed")
+    with pytest.raises(ValueError, match="changed sources"):
+        sources(tmp_path, "demo", digest)
+
+
+def test_public_questions() -> None:
+    for slug in PACKAGES:
+        package = slug.split("/")[1]
+        path = ROOT / "eval/public" / f"{package}.json"
+        labels = json.loads(path.read_text(encoding="utf-8"))
+        assert len(labels) == len({row["question"] for row in labels}) == 12
+        assert len({(row["file"], row["function"]) for row in labels}) == 12
+        assert all(row["file"].startswith(f"src/{package}/") for row in labels)
+
+
+def test_paired_summary(capsys: pytest.CaptureFixture[str]) -> None:
+    summarize({STRATEGIES[2]: [1, 9, 4, None, 7], STRATEGIES[3]: [3, 1, 4, None, 2]})
+    output = capsys.readouterr().out
+    assert "Recall@8 0.6000" in output
+    assert "Recall@8 0.8000" in output
+    assert "Better / same / worse: 2 2 1" in output

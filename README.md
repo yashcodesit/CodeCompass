@@ -103,6 +103,54 @@ Line windows found one more target in the first eight results. Hybrid search pla
 
 Each hit changes Recall@8 by about 4.2 percentage points. A window can include several definitions, and the methods produce different numbers of candidates. This small, single-project comparison measures retrieval only. It cannot establish which strategy works best across repositories or how often generated answers are correct.
 
+### Public repository benchmark
+
+**MiniLM reranking did not improve overall retrieval on these questions.** Hybrid search found the same 34 of 36 targets in the top eight with or without MiniLM. Reranking improved the target rank on 7 questions, left 21 unchanged and lowered 8. Pooled MRR fell from 0.7690 to 0.7250.
+
+| Package | Top-8 hits before → after | Hybrid MRR | Reranked MRR | Higher / same / lower rank |
+| --- | ---: | ---: | ---: | ---: |
+| Requests | 12 → 12 | 0.9167 | 0.7321 | 1 / 7 / 4 |
+| Flask | 12 → 12 | 0.7667 | 0.7847 | 3 / 7 / 2 |
+| Packaging | 10 → 10 | 0.6236 | 0.6580 | 3 / 7 / 2 |
+| **All questions** | **34 → 34** | **0.7690** | **0.7250** | **7 / 21 / 8** |
+
+The gains on Flask and Packaging were smaller than the loss on Requests. For example, Flask's `find_best_app` rose from fifth to second, while Requests' `raise_for_status` and `dispatch_hook` both fell from first to seventh. All three still counted as top-eight hits. See the [per-question ranks](eval/public/ranks.csv) for all four strategies. A dash means the target was outside the top 30.
+
+| Strategy across all three packages | Hits in first 8 | Recall@8 | MRR through rank 30 |
+| --- | ---: | ---: | ---: |
+| Line windows + Jina | 31/36 | 0.8611 | 0.4573 |
+| Tree-sitter + Jina | 35/36 | **0.9722** | 0.5404 |
+| Tree-sitter + hybrid | 34/36 | 0.9444 | **0.7690** |
+| Tree-sitter + hybrid + MiniLM | 34/36 | 0.9444 | 0.7250 |
+
+For similar Python questions, try `RERANK=false` in `.env` to skip the extra scoring step. The default remains enabled. No re-indexing is required. These results measure retrieval on a small hand-labeled set. They do not establish which configuration produces more accurate answers.
+
+We compared the same four strategies on 36 new questions across three larger Python packages. Each repository was searched independently. The corpus included every Python file in its package under `src/`, excluding the repository's separate examples, docs and test suites. The 12 file-and-function targets per project were fixed before scoring.
+
+Both chunkers used a 30-line cap. Each question used the same local Jina vector across all strategies. For the paired comparison, MiniLM reordered exactly the 30 candidates from hybrid search. A hit required the labeled file and the function's definition line. Pooled numbers give each question equal weight and exclude the earlier CodeCompass run.
+
+| Snapshot | Questions | Python files | Lines |
+| --- | --- | ---: | ---: |
+| [Requests](https://github.com/psf/requests/tree/411597aec6a58dd07c89e27edfd3c092fc5a9cb8/src/requests) | [HTTP and sessions](eval/public/requests.json) | 19 | 6,404 |
+| [Flask](https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e/src/flask) | [Routing and templates](eval/public/flask.json) | 24 | 9,566 |
+| [Packaging](https://github.com/pypa/packaging/tree/219904a1428b96bf7031d11738dc45b42c241b2b/src/packaging) | [Versions and metadata](eval/public/packaging.json) | 22 | 13,852 |
+
+<details>
+<summary>Reproduce the public benchmark</summary>
+
+Use a recent Git version with [clone --revision](https://git-scm.com/docs/git-clone). From the project root, download each pinned snapshot once. Skip these clone commands if you already have the matching checkouts.
+
+```powershell
+git clone --depth=1 --revision=411597aec6a58dd07c89e27edfd3c092fc5a9cb8 https://github.com/psf/requests.git .data/benchmarks/psf/requests
+git clone --depth=1 --revision=49943b5a94413a530761350f04e896f76e8d620e https://github.com/pallets/flask.git .data/benchmarks/pallets/flask
+git clone --depth=1 --revision=219904a1428b96bf7031d11738dc45b42c241b2b https://github.com/pypa/packaging.git .data/benchmarks/pypa/packaging
+.\.venv\Scripts\python.exe -m eval.run_public
+```
+
+To evaluate a single package, append `--repo psf/requests`, `--repo pallets/flask` or `--repo pypa/packaging`. Use `--threads 2` to reduce embedding CPU use. The runner checks the Python file contents before scoring. It reads the checkouts as text, uses temporary local indexes and never calls a hosted LLM. The checkouts remain under the ignored `.data` directory.
+
+</details>
+
 ## Troubleshooting
 
 | Symptom | What to check |

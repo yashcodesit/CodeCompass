@@ -1,0 +1,14 @@
+[
+  {"question":"When does a redirect cause the Authorization header to be dropped?","file":"src/requests/sessions.py","function":"should_strip_auth"},
+  {"question":"How does a session pick a transport adapter for a URL?","file":"src/requests/sessions.py","function":"get_adapter"},
+  {"question":"Where are proxy and certificate options from the environment merged with explicit settings?","file":"src/requests/sessions.py","function":"merge_environment_settings"},
+  {"question":"Which code turns a failed HTTP status into an exception?","file":"src/requests/models.py","function":"raise_for_status"},
+  {"question":"Where are uploads encoded into multipart form data?","file":"src/requests/models.py","function":"_encode_files"},
+  {"question":"How are query parameters added to a prepared URL?","file":"src/requests/models.py","function":"prepare_url"},
+  {"question":"How are cookie values from a second jar merged into an existing jar?","file":"src/requests/cookies.py","function":"merge_cookies"},
+  {"question":"What converts a server cookie into a cookie jar entry after a response?","file":"src/requests/cookies.py","function":"extract_cookies_to_jar"},
+  {"question":"Where are response callbacks run and allowed to replace the returned data?","file":"src/requests/hooks.py","function":"dispatch_hook"},
+  {"question":"What looks up credentials in the user's netrc file?","file":"src/requests/utils.py","function":"get_netrc_auth"},
+  {"question":"Where is a response object built from the raw urllib3 response?","file":"src/requests/adapters.py","function":"build_response"},
+  {"question":"What decides whether a proxied request uses an absolute URL or just the path?","file":"src/requests/adapters.py","function":"request_url"}
+]

@@ -67,6 +67,14 @@ Each question supplies a file and function name. Python's standard library parse
 
 Each mode has one relevant target per question. Recall@8 is the share found in positions 1–8. Mean reciprocal rank (MRR) averages the inverse of each first matching position through rank 30. A miss contributes zero. A match at rank 9 earns zero for Recall@8 and 1/9 for MRR. Temporary Qdrant stores close before their directories are removed. No LLM runs during scoring.
 
+### Public repository comparison
+
+`python -m eval.run_public` evaluates the three pinned packages in the [README](../README.md#public-repository-benchmark). It reads eligible Python files under each package's `src` directory, normalizes line endings and checks a content digest before loading Jina. Tests, documentation and examples outside that directory never enter the index. The runner only parses text from these checkouts. It neither imports packages from them nor runs their code.
+
+Each repository has 12 labeled questions and its own isolated collections. The runner groups similarly sized chunks to reduce padding during embedding. It uses six CPU threads for Jina by default. The web app and CLI keep two threads. All four strategies share each question vector, and MiniLM can only reorder the same top 30 hybrid candidates. If the target is missing from this set, reranking cannot retrieve it.
+
+Compare ranks in pairs for each question. Moving from rank 7 to 2 improves reciprocal rank while leaving Recall@8 unchanged. Moving from rank 9 to 8 improves both. Compare the pooled metrics with each project's results to see whether a change is consistent.
+
 ## Files
 
 | File | What it does |
@@ -111,6 +119,11 @@ Each mode has one relevant target per question. Recall@8 is the share found in p
 | `requirements.txt` | Pins direct Python dependencies for ingestion, retrieval, API calls, serving and tests. |
 | `eval/questions.json` | Lists natural-language questions and their expected Python files and functions. |
 | `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for four strategies. |
+| `eval/run_public.py` | Checks the source snapshots and runs paired comparisons per package and overall. |
+| `eval/public/requests.json` | Labels 12 questions about HTTP requests, redirects, cookies and responses. |
+| `eval/public/flask.json` | Labels 12 questions about web requests, configuration, sessions and templates. |
+| `eval/public/packaging.json` | Labels 12 questions about Python package metadata, versions and compatibility. |
+| `eval/public/ranks.csv` | Records the first matching rank for each target across the four strategies. |
 | `tests/test_eval.py` | Checks labels, line boundaries, scoring, missing results and the four retrieval paths. |
 | `core/config.py` | Reads local settings, lets environment variables override them and checks limits. |
 | `core/models.py` | Defines repository, chunk, search result and answer records. |

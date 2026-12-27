@@ -1,0 +1,14 @@
+[
+  {"question":"Where does Flask call the view that matched the current request?","file":"src/flask/app.py","function":"dispatch_request"},
+  {"question":"How is a view's return value converted to an HTTP response?","file":"src/flask/app.py","function":"make_response"},
+  {"question":"Where are context processors applied to the variables passed to templates?","file":"src/flask/app.py","function":"update_template_context"},
+  {"question":"What converts environment variables with the Flask prefix into nested configuration values?","file":"src/flask/config.py","function":"from_prefixed_env"},
+  {"question":"How can the CLI discover the application when its variable name is unknown?","file":"src/flask/cli.py","function":"find_best_app"},
+  {"question":"What prints registered endpoints in the routes command?","file":"src/flask/cli.py","function":"routes_command"},
+  {"question":"Which code retrieves flashed messages and optionally filters their categories?","file":"src/flask/helpers.py","function":"get_flashed_messages"},
+  {"question":"Where is the decision to refresh a permanent session cookie made?","file":"src/flask/sessions.py","function":"should_set_cookie"},
+  {"question":"How does Flask decide which template filename extensions use automatic escaping?","file":"src/flask/sansio/app.py","function":"select_jinja_autoescape"},
+  {"question":"Which routine tries the application and blueprint loaders to find template source quickly?","file":"src/flask/templating.py","function":"_get_source_fast"},
+  {"question":"How does the test client let a test modify session data without sending a real request?","file":"src/flask/testing.py","function":"session_transaction"},
+  {"question":"Where is a class based view turned into a callable for URL routing?","file":"src/flask/views.py","function":"as_view"}
+]
