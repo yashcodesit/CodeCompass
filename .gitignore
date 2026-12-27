@@ -1,0 +1,10 @@
+# Keep local instructions, secrets and generated files out of Git.
+codex-prompt.md
+codebase-assistant.md
+.env*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.data/
