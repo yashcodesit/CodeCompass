@@ -347,3 +347,15 @@ Phase 5 adds FastAPI and React after approval. The Phase 6 evaluation will measu
 ### Remaining work
 
 Open a copy of the workbook, follow each source link and enter Yes or No in column F. Citation accuracy is not measured. The retrieval benchmarks did not measure end-to-end indexing or answer times.
+
+## Live benchmark results — 2026-12-27
+
+- Added the per-repository live results and review instructions to `README.md`. The app at `b91e673` returned 54 Gemini and 6 NVIDIA responses. One failed request was resubmitted and counted once.
+- Filled `docs/citation-review.xlsx` with the 60 responses, answering models, commits and 86 claim and source pairs. Two CodeCompass responses had no citations.
+- Updated the workbook description in `docs/ARCHITECTURE.md` and recorded verification here in `docs/PROGRESS.md`.
+
+### Verification and remaining work
+
+- Matched the workbook to the benchmark questions and saved FastAPI responses. Checked that verdicts and notes are blank and the reviewed count is zero.
+- Ran `.\.venv\Scripts\python.exe -m pytest -q` (75 passed in 14.24 seconds) and `npm --prefix frontend run build` (passed in 4.14 seconds).
+- Citation accuracy is **not measured**. Open a copy of Citation review and use column F to record manual verdicts. The separate Hello-World example is excluded.

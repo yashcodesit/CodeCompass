@@ -270,7 +270,23 @@ The runs below took place on **December 27, 2026**, local time. The test machine
 
 The CodeCompass source used for the self-benchmark was committed as [`2b8fe80`](https://github.com/yashcodesit/CodeCompass/commit/2b8fe806a5c2f26cecb3beba363d974f13426982). The public benchmark and its results were committed as [`5ca2694`](https://github.com/yashcodesit/CodeCompass/commit/5ca26940e78d47ebbbe0b374270ecf13f26df981). The timing run, test rerun and frontend build used the latter code revision.
 
-### Live timing and automated checks
+### Live benchmark results
+
+**58 of 60 responses included citations.** The other two were CodeCompass questions where the app said it could not find an answer in the retrieved code. **Citation accuracy is not measured.** The [Excel workbook](docs/citation-review.xlsx) contains all 60 responses and 86 claim and source pairs for manual review.
+
+| Repository | Questions | Responses with citations | Gemini | NVIDIA fallback | Claim and source pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Requests](https://github.com/psf/requests/tree/411597aec6a58dd07c89e27edfd3c092fc5a9cb8) | 12 | 12 | 10 | 2 | 17 |
+| [Flask](https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e) | 12 | 12 | 12 | 0 | 24 |
+| [Packaging](https://github.com/pypa/packaging/tree/219904a1428b96bf7031d11738dc45b42c241b2b) | 12 | 12 | 11 | 1 | 18 |
+| [CodeCompass](https://github.com/yashcodesit/CodeCompass/tree/5ca26940e78d47ebbbe0b374270ecf13f26df981) | 24 | 22 | 21 | 3 | 27 |
+| **Total** | **60** | **58** | **54** | **6** | **86** |
+
+On December 27, 2026, the [app at `b91e673`](https://github.com/yashcodesit/CodeCompass/commit/b91e673cbec54205baf3b778747e0b6212618223) processed the same questions as the retrieval benchmarks through its FastAPI ask route. Each repository had a separate index of the benchmark Python files, with a 30-line chunk limit, Jina embeddings, hybrid search and MiniLM reranking. The route called Gemini `gemini-3.5-flash-lite` first and NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` as fallback.
+
+The model columns count final responses. One CodeCompass request failed with both providers and succeeded on a separate submission. It counts once. Indexing and response times for this batch were **not measured**. The timings below come from a separate one-question run.
+
+### Hello-World timing and automated checks
 
 | Check | Observed result |
 | --- | --- |
@@ -364,9 +380,9 @@ To evaluate a single package, append `--repo psf/requests`, `--repo pallets/flas
 
 **Citation accuracy is not measured.** A retrieval hit means the expected definition was found. A citation check means the exact range was retrieved. Neither tells us whether the answer interpreted the lines correctly.
 
-Download the [Excel review sheet](docs/citation-review.xlsx) and save a personal copy. The first row contains the real Hello-World answer. The other 60 questions come from the retrieval datasets. They have no recorded generated answers or citation judgments.
+Download the [Excel workbook](docs/citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and commit for each question. **Citation review** gives each claim and cited range its own row so you can check them separately.
 
-1. For each live answer, put one claim in column D and its commit-specific GitHub URL in I. Use another row for each additional claim and source pair. Record the answering model in H.
+1. Start at row 10 of **Citation review**. Read the claim in D. The earlier Hello-World example in row 9 is excluded from the score.
 2. Select **View lines** in E. Compare the claim with the lines at that commit. In F choose **Yes** if the cited lines support the whole claim, **No** if they do not, or leave it blank while undecided. Use G for notes.
 3. Check the reviewed count beside the percentage. Only rows with a claim, a GitHub link and a verdict count. An answer with no citations contributes no pairs. The sheet cannot measure how many claims lack a citation.
 
@@ -391,7 +407,7 @@ The paths are relative to the repository root. Expand the list for one line per 
 | `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
 | `docs/ARCHITECTURE.md` | Explains the design, files and tradeoffs. |
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
-| `docs/citation-review.xlsx` | Manual review sheet for checking claims against cited lines. |
+| `docs/citation-review.xlsx` | Contains 60 live responses and 86 claim and source pairs with blank verdicts. |
 | `eval/public/flask.json` | Labels 12 questions about web requests, configuration, sessions and templates. |
 | `eval/public/packaging.json` | Labels 12 questions about Python package metadata, versions and compatibility. |
 | `eval/public/ranks.csv` | Records the first matching rank for each target across the four strategies. |
