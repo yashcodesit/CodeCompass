@@ -1,8 +1,23 @@
 # CodeCompass architecture
 
+## Local web app
+
+React calls FastAPI through `frontend/src/api.js`. Vite forwards `/api` to Uvicorn on port 8000. The Python service is shared with the CLI. Keys remain on the server.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/repos` | Load existing SQLite snapshots, including CLI indexes. |
+| `POST /api/repos` | Check the URL, save a queued snapshot and return HTTP 202 with its ID. A background task starts indexing. |
+| `GET /api/repos/{id}` | Read the stage and chunk count while the job runs. |
+| `POST /api/repos/{id}/ask` | Require a ready snapshot and return answer text, model name and verified links. |
+
+The UI polls pending jobs every 1.5 seconds. The stages are queued, cloning, indexing, keywords and ready. A failed job can be retried as a new snapshot. The browser remembers the selected ID locally. Chat history lasts until a reload or a new chat. Each question uses its own retrieved evidence.
+
+Run one local Uvicorn worker. A process lock serializes Qdrant access inside the server. Avoid simultaneous CLI operations against the same data directory. Background tasks run in memory. If the server stops during indexing, submit the URL again to start a new job. This app has no user accounts and should stay on loopback.
+
 ## Indexing data flow
 
-The CLI passes the URL to `core.service.index_repo`. Only the service coordinates the following steps.
+The CLI and the background task both call `core.service.index_repo`. The web task keeps the ID returned before cloning.
 
 1. Load settings. The default limits are 500,000 bytes per file and 100 lines per chunk.
 2. Pass an HTTPS GitHub repository URL and a new folder path to the clone helper. Git downloads a shallow snapshot. The returned record identifies the exact commit.
@@ -15,7 +30,7 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 
 ## Question answering
 
-1. The CLI calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
+1. The CLI or API calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
 2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. The top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
 3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
 4. Pydantic parses the same claim structure for both providers. An explicit empty claims list means no evidence was found. Each claim must cite an exact retrieved path and line range. Invalid citations suppress the answer and links. Neither case triggers another request. The CLI displays the responding model, answer and unique verified links.
@@ -24,6 +39,23 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 
 | File | What it does |
 | --- | --- |
+| `api/main.py` | Creates the local FastAPI app and registers the repository routes. |
+| `api/routes.py` | Queues indexing, lists snapshots, reports progress and returns answers with source links. |
+| `api/schemas.py` | Validates URLs and question lengths and limits public response fields. |
+| `frontend/index.html` | Provides the document where React mounts. |
+| `frontend/package.json` | Pins frontend dependencies and defines development and build commands. |
+| `frontend/package-lock.json` | Locks the dependency tree for reproducible npm installs. |
+| `frontend/vite.config.js` | Enables React and proxies development API calls to Uvicorn. |
+| `frontend/public/compass.svg` | Draws the folded map and compass on the welcome screen. |
+| `frontend/src/main.jsx` | Starts React and loads the stylesheet. |
+| `frontend/src/App.jsx` | Manages repository selection, the sidebar, dialogs and status polling. |
+| `frontend/src/api.js` | Sends all browser API requests and translates errors into messages. |
+| `frontend/src/components/RepoForm.jsx` | Accepts a public GitHub URL and starts indexing. |
+| `frontend/src/components/IndexStatus.jsx` | Shows indexing stages, processed chunks and a retry option after failure. |
+| `frontend/src/components/ChatWindow.jsx` | Handles questions, loading states, plain-text replies and model names. |
+| `frontend/src/components/SourceList.jsx` | Links cited file ranges to the stored GitHub commit. |
+| `frontend/src/styles.css` | Styles the desktop workspace and collapsible mobile menu. |
+| `tests/test_api.py` | Exercises background jobs, input validation, errors and public answer fields. |
 | `cli.py` | Runs index and ask commands and prints snapshot details or cited answers. |
 | `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
 | `query/search.py` | Retrieves dense and sparse matches, combines ranks and selects up to eight chunks. |
@@ -59,6 +91,10 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | `README.md` | Existing project overview. |
 
 ## Design and interview questions
+
+**Why FastAPI and Uvicorn?** FastAPI checks request shapes and publishes interactive API docs. Uvicorn serves the app. [Background tasks](https://fastapi.tiangolo.com/tutorial/background-tasks/) let the browser receive a snapshot ID while Python continues indexing.
+
+**Why React and Vite?** React separates form, progress, conversation and citation state. The [Vite proxy](https://vite.dev/config/server-options#server-proxy) keeps browser calls on one origin during development. React renders source paths and answers as text, and the backend constructs the links.
 
 **Why combine two searches?** Dense vectors can find related concepts when wording differs. BM25 helps with distinctive names and rare terms. Their scores use different scales, so fusion combines positions. A match near the top of both lists receives two contributions.
 

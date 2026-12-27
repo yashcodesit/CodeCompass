@@ -6,6 +6,8 @@ from dataclasses import replace
 from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
+from uuid import uuid4
 
 from core.config import Settings, load_settings
 from core.models import Answer, Chunk, Repo
@@ -13,11 +15,40 @@ from index.embedder import Embedder
 from index.repo_db import RepoDB
 from index.vector_store import VectorStore
 from ingest.chunker import chunk_file
-from ingest.clone import clone_repo
+from ingest.clone import clone_repo, normalize_url
 from ingest.filters import iter_files
 from query.answer import answer
 from query.prompt import build_prompt
 from query.search import search
+
+# Qdrant local mode permits one client per storage directory.
+_store_lock = Lock()
+
+
+def list_repos() -> list[Repo]:
+    return RepoDB(load_settings().data_dir).all()
+
+
+def get_repo(repo_id: str) -> Repo | None:
+    return RepoDB(load_settings().data_dir).get(repo_id)
+
+
+def queue_repo(url: str) -> Repo:
+    settings = load_settings()
+    repo = Repo(uuid4().hex, normalize_url(url.strip()), "", "queued", settings.embedding_model)
+    RepoDB(settings.data_dir).save(repo)
+    return repo
+
+
+def run_index_job(repo: Repo) -> None:
+    try:
+        index_repo(repo.url, job=repo)
+    except Exception:
+        # Keep background failures visible through the status endpoint without logging secrets.
+        db = RepoDB(load_settings().data_dir)
+        current = db.get(repo.id) or repo
+        if current.status != "failed":
+            db.save(replace(current, status="failed"))
 
 
 def _chunks(root: Path, settings: Settings) -> Iterator[Chunk]:
@@ -25,7 +56,7 @@ def _chunks(root: Path, settings: Settings) -> Iterator[Chunk]:
         yield from chunk_file(path, text, settings.max_chunk_lines)
 
 
-def _index(root: Path, settings: Settings, store: VectorStore) -> int:
+def _index(root: Path, settings: Settings, store: VectorStore, repo: Repo, db: RepoDB) -> int:
     chunks = _chunks(root, settings)
     batch = list(islice(chunks, 8))
     if not batch:
@@ -35,22 +66,27 @@ def _index(root: Path, settings: Settings, store: VectorStore) -> int:
     while batch:
         store.save(batch, embedder.documents(batch), count)
         count += len(batch)
+        db.save(replace(repo, chunks=count))
         batch = list(islice(chunks, 8))
     return count
 
 
-def index_repo(url: str) -> Repo:
+def index_repo(url: str, *, job: Repo | None = None) -> Repo:
     settings = load_settings()
+    db = RepoDB(settings.data_dir)
+    if job:
+        db.save(replace(job, status="cloning"))
     with TemporaryDirectory() as temp:
         root = Path(temp) / "source"
         repo = clone_repo(url, root)
-        db = RepoDB(settings.data_dir)
-        repo = replace(repo, status="indexing", model=settings.embedding_model)
+        repo = replace(repo, id=job.id if job else repo.id, status="indexing",
+                       model=settings.embedding_model)
         db.save(repo)
         try:
-            with closing(VectorStore(settings.data_dir, repo.id)) as store:
+            with _store_lock, closing(VectorStore(settings.data_dir, repo.id)) as store:
                 try:
-                    count = _index(root, settings, store)
+                    count = _index(root, settings, store, repo, db)
+                    db.save(replace(repo, status="keywords", chunks=count))
                     store.ensure_keywords()
                     ready = replace(repo, status="ready", chunks=count)
                     db.save(ready)
@@ -75,6 +111,7 @@ def ask(repo_id: str, question: str) -> Answer:
         raise ValueError(f"Repository is not ready (status: {repo.status})")
     if not settings.gemini_key and not settings.nvidia_key:
         raise ValueError("Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to ask questions")
-    results = search(repo, question, settings)
+    with _store_lock:
+        results = search(repo, question, settings)
     chunks = [result.chunk for result in results]
     return answer(settings, repo, chunks, build_prompt(question, chunks))

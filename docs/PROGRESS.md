@@ -183,6 +183,62 @@ All 57 tests passed. Live Gemini 3.8 Flash returned HTTP 503 and its native endp
 - With Gemini disabled for the test process, the existing ask service retrieved the saved Hello-World snapshot and NVIDIA returned Hello World! with the correct commit link to README line 1. Reloading settings confirmed every other setting stayed unchanged.
 - Run `.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"` with a saved Hello-World ID. Normal requests still try Gemini first. No re-indexing or further local configuration is needed.
 
+## Phase 5 — FastAPI and React
+
+Added a local web workspace for indexing public repositories, choosing saved snapshots and asking questions with commit-specific source links. The first 17 files are new.
+
+| File | Change |
+| --- | --- |
+| `api/main.py` | Creates the local FastAPI app and registers the repository routes. |
+| `api/routes.py` | Queues indexing, lists snapshots, reports progress and returns answers with source links. |
+| `api/schemas.py` | Validates URLs and question lengths and limits public response fields. |
+| `frontend/index.html` | Provides the document where React mounts. |
+| `frontend/package.json` | Pins frontend dependencies and defines development and build commands. |
+| `frontend/package-lock.json` | Locks the dependency tree for reproducible npm installs. |
+| `frontend/vite.config.js` | Enables React and proxies development API calls to Uvicorn. |
+| `frontend/public/compass.svg` | Draws the folded map and compass on the welcome screen. |
+| `frontend/src/main.jsx` | Starts React and loads the stylesheet. |
+| `frontend/src/App.jsx` | Manages repository selection, the sidebar, dialogs and status polling. |
+| `frontend/src/api.js` | Sends all browser API requests and translates errors into messages. |
+| `frontend/src/components/RepoForm.jsx` | Accepts a public GitHub URL and starts indexing. |
+| `frontend/src/components/IndexStatus.jsx` | Shows indexing stages, processed chunks and a retry option after failure. |
+| `frontend/src/components/ChatWindow.jsx` | Handles questions, loading states, plain-text replies and model names. |
+| `frontend/src/components/SourceList.jsx` | Links cited file ranges to the stored GitHub commit. |
+| `frontend/src/styles.css` | Styles the desktop workspace and collapsible mobile menu. |
+| `tests/test_api.py` | Exercises background jobs, input validation, errors and public answer fields. |
+| `core/service.py` | Reserves job IDs, reports real indexing stages, supports snapshot selection and serializes local store access. |
+| `index/repo_db.py` | Lists saved snapshots from SQLite. |
+| `requirements.txt` | Pins FastAPI and Uvicorn. |
+| `.gitignore` | Excludes installed frontend modules and generated builds. |
+| `docs/ARCHITECTURE.md` | Documents routes, UI state, data flow and local server limits. |
+| `docs/PROGRESS.md` | Records new files, commands and verification. |
+
+### Try it in PowerShell
+
+For a fresh installation in the project environment, run `uv pip install -r requirements.txt` and `npm --prefix frontend ci`. Start the backend from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
+
+Start the frontend from a second terminal at the project root.
+
+```powershell
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
+```
+
+Open http://127.0.0.1:5173 and choose a snapshot or add a public repository. The API documentation is at http://127.0.0.1:8000/docs. Use a single backend worker. Live questions can use paid provider calls.
+
+### Verification
+
+- `.\.venv\Scripts\python.exe -m pytest -q` passed all 65 tests. `uv pip check --offline` found compatible packages.
+- `npm --prefix frontend run build` succeeded. A local check found none of the configured API keys in the build output.
+- Browser checks covered the collapsible repository menu, rejection of a non-GitHub URL, live indexing of octocat/Spoon-Knife, progress updates and automatic transition to chat. Switching to the original octocat/Hello-World snapshot and asking about its greeting returned Hello World! from Gemini 3.5 Flash Lite with a commit-specific README line 1 link.
+
+### Remaining work
+
+The chat transcript lives in browser memory. Interrupted indexing tasks need a fresh submission. Phase 6 adds evaluation, the README and final architecture notes after approval.
+
 ## Phase 4 — hybrid search and local reranking
 
 Added BM25 keyword search alongside dense embeddings, fused the results and added optional cross-encoder reranking. Existing provider settings and dense indexes stay in place.

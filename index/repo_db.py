@@ -33,3 +33,10 @@ class RepoDB:
                 (repo_id,),
             ).fetchone()
         return Repo(*row) if row else None
+
+    def all(self) -> list[Repo]:
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute(
+                "SELECT id, url, commit_hash, status, model, chunks FROM repos ORDER BY rowid DESC"
+            ).fetchall()
+        return [Repo(*row) for row in rows]

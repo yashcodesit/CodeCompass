@@ -8,3 +8,5 @@ qdrant-client==1.21.0
 voyageai==0.6.1
 pydantic==2.14.4
 httpx==0.29.0
+fastapi==0.168.5
+uvicorn==0.58.0
