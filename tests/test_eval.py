@@ -65,7 +65,7 @@ def test_pipeline(by_size: bool) -> None:
         model.return_value.rerank.return_value = [0.0, 1.0]
         results = evaluate(files, cases, encoder, batch_by_size=by_size)
     assert list(results) == list(STRATEGIES)
-    assert list(results.values()) == [[1], [1], [1], [2]]
+    assert list(results.values()) == [[1], [1], [1], [2], [2]]
     encoder.question.assert_called_once_with("login")
     assert encoder.documents.call_count == 2
 
@@ -96,8 +96,10 @@ def test_public_questions() -> None:
 
 
 def test_paired_summary(capsys: pytest.CaptureFixture[str]) -> None:
-    summarize({STRATEGIES[2]: [1, 9, 4, None, 7], STRATEGIES[3]: [3, 1, 4, None, 2]})
+    summarize({STRATEGIES[2]: [1, 9, 4, None, 7], STRATEGIES[3]: [3, 1, 4, None, 2],
+               STRATEGIES[4]: [3, 1, 4, 8, 2]})
     output = capsys.readouterr().out
     assert "Recall@8 0.6000" in output
     assert "Recall@8 0.8000" in output
     assert "Better / same / worse: 2 2 1" in output
+    assert "Better / same / worse: 1 4 0" in output

@@ -1,5 +1,6 @@
 """Rank the indexed snapshot for the service and return the nearest source chunks."""
 
+import logging
 from contextlib import closing
 
 from core.config import Settings
@@ -19,6 +20,14 @@ def fuse(dense: list[SearchResult], sparse: list[SearchResult]) -> list[SearchRe
     return [SearchResult(chunk, scores[chunk]) for chunk in ordered[:30]]
 
 
+def protect_semantic(ranked: list[SearchResult], dense: list[SearchResult]) -> list[SearchResult]:
+    """Reserve slot eight for the best semantic match while keeping a unique top 30."""
+    if not dense or any(hit.chunk == dense[0].chunk for hit in ranked[:8]):
+        return ranked
+    tail = [hit for hit in ranked[7:] if hit.chunk != dense[0].chunk]
+    return (ranked[:7] + [dense[0]] + tail)[:30]
+
+
 def search(repo: Repo, question: str, settings: Settings) -> list[SearchResult]:
     if repo.model != settings.embedding_model:
         raise ValueError(f"Set EMBEDDING_MODEL={repo.model} to search this index")
@@ -27,4 +36,13 @@ def search(repo: Repo, question: str, settings: Settings) -> list[SearchResult]:
         dense = store.search(vector, limit=30)
         sparse = store.keyword_search(question, limit=30)
     candidates = fuse(dense, sparse)
-    return rerank(question, candidates) if settings.rerank else candidates[:8]
+    ranked = rerank(question, candidates, limit=30) if settings.rerank else candidates
+    selected = protect_semantic(ranked, dense)[:8] if settings.rerank else ranked[:8]
+    logger = logging.getLogger(__name__)
+    if logger.isEnabledFor(logging.DEBUG):
+        for stage, hits in (("dense", dense), ("keyword", sparse), ("fusion", candidates),
+                            ("ranked", ranked)):
+            positions = {hit.chunk: i for i, hit in enumerate(hits, 1)}
+            logger.debug("%s ranks in prompt order: %s", stage,
+                         [positions.get(hit.chunk) for hit in selected])
+    return selected

@@ -12,7 +12,7 @@ from core.config import load_settings
 from core.models import Chunk, Repo, SearchResult
 from index.vector_store import VectorStore
 from query.rerank import rerank
-from query.search import fuse, search
+from query.search import fuse, protect_semantic, search
 
 
 def hit(line: int, score: float = 0.0) -> SearchResult:
@@ -27,6 +27,20 @@ def test_fusion() -> None:
     assert len(fuse([hit(i) for i in range(40)], [])) == 30
 
 
+@pytest.mark.parametrize("position", [1, 8, 24, 31])
+def test_protect_semantic(position: int) -> None:
+    ranked = [hit(i) for i in range(1, 31)]
+    result = protect_semantic(ranked, [hit(position, 0.95)])
+    assert len({r.chunk for r in result}) == len(result) == 30
+    assert result[:7] == ranked[:7]
+    assert result[min(position, 8) - 1].chunk == hit(position).chunk
+    assert protect_semantic(ranked, []) == ranked
+    if position <= 8:
+        assert result == ranked
+    else:
+        assert result[8] == ranked[7]
+
+
 def test_reranker() -> None:
     candidates = [hit(i) for i in range(30)]
     with patch("query.rerank._model") as model:
@@ -39,7 +53,8 @@ def test_reranker() -> None:
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_switch(tmp_path: Path, enabled: bool) -> None:
+def test_switch(tmp_path: Path, enabled: bool, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("DEBUG", logger="query.search")
     settings = replace(load_settings(tmp_path / ".env"), data_dir=tmp_path, rerank=enabled)
     repo = Repo("test", "url", "commit", "ready", settings.embedding_model)
     with (
@@ -49,12 +64,14 @@ def test_switch(tmp_path: Path, enabled: bool) -> None:
     ):
         store.return_value.search.return_value = [hit(i) for i in range(30)]
         store.return_value.keyword_search.return_value = [hit(90), hit(20)]
-        rank.return_value = [hit(90)]
-        results = search(repo, "question", settings)
+        rank.return_value = [hit(i) for i in range(1, 24)] + [hit(0)]
+        results = search(repo, "private question", settings)
+        assert "private question" not in caplog.text and "app.py" not in caplog.text
         if enabled:
             rank.assert_called_once()
             assert len(rank.call_args.args[1]) == 30
-            assert results == [hit(90)]
+            assert results == [hit(i) for i in range(1, 8)] + [hit(0)]
+            assert "ranked ranks in prompt order: [1, 2, 3, 4, 5, 6, 7, 24]" in caplog.text
         else:
             rank.assert_not_called()
             assert len(results) == 8

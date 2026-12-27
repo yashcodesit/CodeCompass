@@ -25,8 +25,8 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-@pytest.mark.parametrize("reply", [REPLY, '{"claims":[]}'])
-def test_primary(settings: Settings, reply: str) -> None:
+def test_primary(settings: Settings) -> None:
+    reply = REPLY
     with patch.object(gemini, "generate", return_value=reply) as first, patch.object(
         nvidia, "generate"
     ) as second:
@@ -39,7 +39,7 @@ def test_primary(settings: Settings, reply: str) -> None:
 
 @pytest.mark.parametrize("failure", [
     httpx.ReadTimeout("timeout"), httpx.ConnectError("offline"), TimeoutError(),
-    None, "", "   ", "not JSON", "{}", '{"claims":[{"text":"","citations":[]}]}',
+    None, "", "   ", "not JSON", "{}", '{"claims":[]}', '{"claims":[{"text":"","citations":[]}]}',
 ])
 def test_fallback(settings: Settings, failure: Exception | str | None) -> None:
     with (

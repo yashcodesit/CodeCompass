@@ -1,5 +1,8 @@
 """Try configured providers once each and return structured claims and the answering model."""
 
+import logging
+from collections.abc import Callable
+
 import httpx
 from pydantic import BaseModel
 
@@ -32,13 +35,15 @@ def _http_reason(response: httpx.Response) -> str:
     return "request rejected"
 
 
-def generate(settings: Settings, prompt: str) -> tuple[Response, str]:
+def generate(settings: Settings, prompt: str, *,
+             check: Callable[[Response], str | None] | None = None) -> tuple[Response, str]:
     providers = {
         "gemini": (gemini.generate, settings.gemini_key),
         "nvidia": (nvidia.generate, settings.nvidia_key),
     }
     tried: set[str] = set()
     failures: list[str] = []
+    abstention = None
     for provider, model in (
         (settings.primary_provider, settings.primary_model),
         (settings.fallback_provider, settings.fallback_model),
@@ -59,9 +64,15 @@ def generate(settings: Settings, prompt: str) -> tuple[Response, str]:
                 reason = "empty or incomplete response"
             else:
                 response = Response.model_validate_json(raw)
-                if all(claim.text.strip() for claim in response.claims):
-                    return response, model
-                reason = "empty answer text"
+                if not response.claims:
+                    abstention = response, model
+                    reason = "no evidence"
+                elif any(not claim.text.strip() for claim in response.claims):
+                    reason = "empty answer text"
+                else:
+                    reason = check(response) if check else None
+                    if reason is None:
+                        return response, model
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
             reason = f"HTTP {status} ({_http_reason(error.response)})"
@@ -73,4 +84,7 @@ def generate(settings: Settings, prompt: str) -> tuple[Response, str]:
             reason = "invalid response format"
         # Never include raw provider exceptions, request headers or response bodies.
         failures.append(f"{provider}: {reason}")
+        logging.getLogger(__name__).debug("%s: %s", provider, reason)
+    if abstention is not None:
+        return abstention
     raise RuntimeError("Neither provider could answer. " + ". ".join(failures))

@@ -14,11 +14,11 @@ from index.vector_store import VectorStore
 from ingest.chunker import chunk_file
 from ingest.filters import iter_files
 from query.rerank import rerank
-from query.search import fuse
+from query.search import fuse, protect_semantic
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOW = 30
-STRATEGIES = ("Lines", "AST", "AST + hybrid", "AST + hybrid + rerank")
+STRATEGIES = ("Lines", "AST", "AST + hybrid", "AST + hybrid + rerank", "Protected semantic")
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,7 @@ def evaluate(files: dict[str, str], cases: list[Question], encoder: Embedder,
                     ranked = rerank(case.question, hybrid, limit=30)
                     ranks["AST + hybrid"].append(first_rank(case, hybrid))
                     ranks["AST + hybrid + rerank"].append(first_rank(case, ranked))
+                    ranks["Protected semantic"].append(first_rank(case, protect_semantic(ranked, dense)))
     return ranks
 
 

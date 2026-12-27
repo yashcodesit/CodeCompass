@@ -12,19 +12,28 @@ from query.prompt import citation
 NOT_FOUND = Answer("I couldn't find an answer in the retrieved code.", (), ())
 
 
+def citation_error(chunks: list[Chunk], response: Response) -> str | None:
+    available = {citation(c) for c in chunks}
+    for claim in response.claims:
+        text = claim.text.strip()
+        inline_source = re.search(r":\s*\d+\s*[-–]\s*\d+|https?://|#L\d+", text, re.I)
+        if not text or not claim.citations or inline_source:
+            return "missing citation or invalid claim text"
+        if any(label not in available for label in claim.citations):
+            return "unknown citation"
+    return None
+
+
 def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answer:
+    if citation_error(chunks, response):
+        return NOT_FOUND
     available = {citation(c): c for c in chunks}
     sources: dict[str, Chunk] = {}
     lines = []
     for claim in response.claims:
         text = claim.text.strip()
-        inline_source = re.search(r":\s*\d+\s*[-–]\s*\d+|https?://|#L\d+", text, re.I)
-        if not text or not claim.citations or inline_source:
-            return NOT_FOUND
         labels = list(dict.fromkeys(claim.citations))
         for label in labels:
-            if label not in available:
-                return NOT_FOUND
             sources[label] = available[label]
         lines.append(f"{text} [{', '.join(labels)}]")
     if not lines:
@@ -39,5 +48,5 @@ def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answ
 def answer(settings: Settings, repo: Repo, chunks: list[Chunk], prompt: str) -> Answer:
     if not chunks:
         return NOT_FOUND
-    response, model = generate(settings, prompt)
+    response, model = generate(settings, prompt, check=lambda reply: citation_error(chunks, reply))
     return replace(validate_answer(repo, chunks, response), model=model)

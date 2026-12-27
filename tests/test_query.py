@@ -63,6 +63,61 @@ def test_no_evidence(settings_dir: Path) -> None:
     assert citation(CHUNK) == LABEL
 
 
+@pytest.mark.parametrize(("claims", "reason"), [
+    ([], "no evidence"),
+    ([Claim(text="Unknown", citations=["fake.py:1-4"])], "unknown citation"),
+    ([Claim(text="Missing", citations=[])], "missing citation"),
+    ([Claim(text="See fake.py:1-4", citations=[LABEL])], "invalid claim text"),
+])
+def test_invalid_primary_uses_same_evidence(settings_dir: Path, caplog: pytest.LogCaptureFixture,
+                                           claims: list[Claim], reason: str) -> None:
+    settings = load_settings()
+    prompt = build_prompt("Where?", [CHUNK])
+    valid = Response(claims=[Claim(text="Login", citations=[LABEL])])
+    caplog.set_level("DEBUG", logger="query.llm")
+    with (
+        patch("query.llm.gemini.generate", return_value=Response(claims=claims).model_dump_json()),
+        patch("query.llm.nvidia.generate", return_value=valid.model_dump_json()) as backup,
+    ):
+        result = answer(settings, REPO, [CHUNK], prompt)
+    backup.assert_called_once_with(settings.nvidia_key, settings.fallback_model,
+                                   prompt, settings.llm_timeout_seconds)
+    assert result.model == "test-fallback" and result.sources == (CHUNK,)
+    assert reason in caplog.text
+    assert "fake.py" not in caplog.text and "test-only" not in caplog.text
+
+
+def test_both_abstain(settings_dir: Path) -> None:
+    with (
+        patch("query.llm.gemini.generate", return_value='{"claims":[]}') as first,
+        patch("query.llm.nvidia.generate", return_value='{"claims":[]}') as second,
+    ):
+        result = answer(load_settings(), REPO, [CHUNK], "prompt")
+    first.assert_called_once()
+    second.assert_called_once()
+    assert result.model == "test-fallback" and result.text == NOT_FOUND.text and not result.links
+
+
+def test_abstention_survives_failed_fallback(settings_dir: Path) -> None:
+    with (
+        patch("query.llm.gemini.generate", return_value='{"claims":[]}'),
+        patch("query.llm.nvidia.generate", side_effect=TimeoutError()) as backup,
+    ):
+        result = answer(load_settings(), REPO, [CHUNK], "prompt")
+    backup.assert_called_once()
+    assert result.model == "test-model" and result.text == NOT_FOUND.text and not result.links
+
+
+def test_both_invalid_citations_report_error(settings_dir: Path) -> None:
+    bad = Response(claims=[Claim(text="Guess", citations=["bad"])]).model_dump_json()
+    with (
+        patch("query.llm.gemini.generate", return_value=bad),
+        patch("query.llm.nvidia.generate", return_value=bad),
+        pytest.raises(RuntimeError, match="gemini: unknown citation.*nvidia: unknown citation"),
+    ):
+        answer(load_settings(), REPO, [CHUNK], "prompt")
+
+
 def test_embedded_fake_citation() -> None:
     response = Response(claims=[Claim(text="See fake.py:1-4", citations=[LABEL])])
     assert validate_answer(REPO, [CHUNK], response) == NOT_FOUND

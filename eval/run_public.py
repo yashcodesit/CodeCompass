@@ -35,10 +35,12 @@ def summarize(ranks: dict[str, list[int | None]]) -> None:
     for name, values in ranks.items():
         recall, mrr = metrics(values)
         print(f"{name:<24} Recall@8 {recall:.4f}  MRR {mrr:.4f}")
-    before, after = (ranks[name] for name in STRATEGIES[-2:])
-    changes = [(a or 31) - (b or 31) for a, b in zip(before, after, strict=True)]
-    print("Better / same / worse:", sum(d > 0 for d in changes), changes.count(0),
-          sum(d < 0 for d in changes), flush=True)
+    for left, right in zip(STRATEGIES[2:], STRATEGIES[3:]):
+        before, after = ranks[left], ranks[right]
+        changes = [(a or 31) - (b or 31) for a, b in zip(before, after, strict=True)]
+        print(f"{left} -> {right}")
+        print("Better / same / worse:", sum(d > 0 for d in changes), changes.count(0),
+              sum(d < 0 for d in changes), flush=True)
 
 
 def main() -> None:
