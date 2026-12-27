@@ -330,3 +330,20 @@ Use a saved repository ID. The first search may download BM25 resources and the 
 ### Remaining work
 
 Phase 5 adds FastAPI and React after approval. The Phase 6 evaluation will measure retrieval quality on a larger question set.
+
+## Project documentation and manual citation review — 2026-12-27
+
+- Rewrote `README.md` with PowerShell instructions, settings, data flows, search math, measured results, limitations and a file guide.
+- Added `docs/citation-review.xlsx` with one live answer and 60 retrieval questions. No citation verdicts were entered in the deliverable.
+- Added the workbook to `docs/ARCHITECTURE.md` and recorded the checks in `docs/PROGRESS.md`.
+
+### Verification
+
+- Ran `.\.venv\Scripts\python.exe -m pytest -q` (75 passed in 9.01 seconds) and `npm --prefix frontend run build` (passed in 2.65 seconds).
+- Timed one live run at CodeCompass revision `5ca2694` with cached models and a temporary data directory. Indexing octocat/Hello-World at `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d` took 5.64 seconds for one file and one chunk. Asking “What greeting is in the README?” took 4.48 seconds with Gemini Flash Lite.
+- Recomputed the public benchmark scores from all 36 rows in `eval/public/ranks.csv`. Checked local README links and the file list. Reopened the workbook and tested the calculations with sample verdicts on a separate copy.
+- Ran `.\.venv\Scripts\python.exe -m eval.run_eval` offline at `5ca2694`. Hybrid MRR was 0.5966 compared with 0.6175 at `2b8fe80`. The other MRR scores and all Recall@8 scores matched the earlier run.
+
+### Remaining work
+
+Open a copy of the workbook, follow each source link and enter Yes or No in column F. Citation accuracy is not measured. The retrieval benchmarks did not measure end-to-end indexing or answer times.

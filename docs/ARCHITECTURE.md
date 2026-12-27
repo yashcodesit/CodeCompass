@@ -136,6 +136,7 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `tests/test_chunker.py` | Checks decorators, line ranges, large functions and fallback splitting. |
 | `docs/ARCHITECTURE.md` | Explains the design, files and tradeoffs. |
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
+| `docs/citation-review.xlsx` | Lets a reviewer compare claims with linked lines and calculates accuracy from completed reviews. |
 | `README.md` | Explains installation, configuration, usage, measured results and troubleshooting. |
 
 ## Design and interview questions
