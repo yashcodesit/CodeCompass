@@ -175,3 +175,10 @@ The original two-provider failure hid the reason each request failed. Updated th
 Run `.\.venv\Scripts\python.exe -m pytest -q` and `.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"` with a saved Hello-World ID.
 
 All 57 tests passed. Live Gemini 3.8 Flash returned HTTP 503 and its native endpoint timed out. NVIDIA returned HTTP 404 for a function unavailable to the account. Gemini 3.7 Flash also returned HTTP 503. Gemini 3.5 Flash Lite answered Hello World! and correctly cited README line 1 using the existing index. The NVIDIA fallback still needs access to an available model.
+
+## Live NVIDIA fallback verification
+
+- `.env` (ignored) changed only the fallback model to `nvidia/nemotron-3.5-super-vl-120b-a12b` after a successful live call.
+- `docs/PROGRESS.md` records the test and local configuration check. Repository defaults remain unchanged.
+- With Gemini disabled for the test process, the existing ask service retrieved the saved Hello-World snapshot and NVIDIA returned Hello World! with the correct commit link to README line 1. Reloading settings confirmed every other setting stayed unchanged.
+- Run `.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"` with a saved Hello-World ID. Normal requests still try Gemini first. No re-indexing or further local configuration is needed.
