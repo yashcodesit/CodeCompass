@@ -39,6 +39,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     return encoder
 
 
+@pytest.mark.usefixtures("offline_bm25")
 def test_index(project: Mock, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["index", URL]) == 0
     assert "Repository ID: example" in capsys.readouterr().out
@@ -47,6 +48,7 @@ def test_index(project: Mock, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert db.get("example") == Repo("example", URL, "abcd", "ready", JINA, 10)
     assert db.get("missing") is None
     with closing(VectorStore(tmp_path, "example")) as store:
+        assert store.client.count(store.keywords).count == 10
         hits = store.search([1.0, 0.0], limit=20)
         assert len(hits) == 10
         assert hits[0].chunk.function_name == "f8"

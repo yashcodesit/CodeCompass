@@ -1,7 +1,28 @@
 """Convert chunks or questions into dense vectors for the indexing and search service."""
 
+import re
+from functools import lru_cache
+
+from fastembed import SparseTextEmbedding
+
 from core.config import Settings, VOYAGE
 from core.models import Chunk
+
+
+@lru_cache(maxsize=1)
+def bm25() -> SparseTextEmbedding:
+    return SparseTextEmbedding(model_name="Qdrant/bm25")
+
+
+def keyword_text(text: str) -> str:
+    # Keep exact identifiers and also match the words in snake_case and camelCase.
+    names = re.findall(r"[A-Za-z][A-Za-z0-9_]*", text)
+    parts = []
+    for name in names:
+        words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).replace("_", " ")
+        if words != name:
+            parts.append(words)
+    return " ".join([text, *parts])
 
 
 def document_text(chunk: Chunk) -> str:

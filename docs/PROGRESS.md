@@ -182,3 +182,39 @@ All 57 tests passed. Live Gemini 3.8 Flash returned HTTP 503 and its native endp
 - `docs/PROGRESS.md` records the test and local configuration check. Repository defaults remain unchanged.
 - With Gemini disabled for the test process, the existing ask service retrieved the saved Hello-World snapshot and NVIDIA returned Hello World! with the correct commit link to README line 1. Reloading settings confirmed every other setting stayed unchanged.
 - Run `.\.venv\Scripts\python.exe cli.py ask REPO_ID "What greeting is in the README?"` with a saved Hello-World ID. Normal requests still try Gemini first. No re-indexing or further local configuration is needed.
+
+## Phase 4 — hybrid search and local reranking
+
+Added BM25 keyword search alongside dense embeddings, fused the results and added optional cross-encoder reranking. Existing provider settings and dense indexes stay in place.
+
+| File | Change |
+| --- | --- |
+| `query/rerank.py` | New local MiniLM scorer selects up to eight chunks from the fused candidates. |
+| `tests/conftest.py` | New fixture supplies a local stopword file to run FastEmbed BM25 offline. |
+| `tests/test_hybrid.py` | New tests cover rank fusion, result limits, reranking, identifier matches and persistent keyword upgrades. |
+| `index/embedder.py` | Added cached BM25 loading and split identifier words for matching. |
+| `index/vector_store.py` | Builds and searches a companion sparse collection and deletes it with the dense snapshot. |
+| `core/service.py` | Builds keyword vectors before marking a newly indexed snapshot ready. |
+| `query/search.py` | Combines two top-30 result lists using reciprocal ranks and honors RERANK. |
+| `tests/test_index.py` | Checks that new indexes include a sparse point for each chunk. |
+| `tests/test_query.py` | Checks both retrieval calls and their limits. |
+| `docs/ARCHITECTURE.md` | Explains storage, upgrades, fusion and reranking costs. |
+| `docs/PROGRESS.md` | Records Phase 4 verification and usage. |
+
+### Try it in PowerShell
+
+Use a saved repository ID. The first search may download BM25 resources and the reranker. The existing pinned FastEmbed and Qdrant packages support both. Set `RERANK=false` in .env to keep fusion order or `RERANK=true` to restore the default. Both settings use hybrid search.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe cli.py ask REPO_ID "Where is the access token verified?"
+```
+
+### Verification
+
+- All 62 pytest tests passed, including a 66-chunk upgrade across two batches, reopening the store and deleting both collections.
+- With cached models and Hugging Face offline, the earlier Hello-World snapshot retrieved README line 1 using hybrid search. A temporary three-function example retrieved verifyAccessToken for “access token” and ranked it first with the real local reranker enabled and disabled. No answer-provider calls were needed.
+
+### Remaining work
+
+Phase 5 adds FastAPI and React after approval. The Phase 6 evaluation will measure retrieval quality on a larger question set.

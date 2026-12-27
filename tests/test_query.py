@@ -105,5 +105,6 @@ def test_search(settings_dir: Path) -> None:
         encoder.return_value.question.return_value = [0.5]
         search(REPO, "where?", settings)
         store.assert_called_once_with(settings_dir, REPO.id)
-        store.return_value.search.assert_called_once_with([0.5], limit=8)
+        store.return_value.search.assert_called_once_with([0.5], limit=30)
+        store.return_value.keyword_search.assert_called_once_with("where?", limit=30)
         store.return_value.close.assert_called_once()

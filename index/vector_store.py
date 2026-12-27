@@ -6,12 +6,14 @@ from pathlib import Path
 from qdrant_client import QdrantClient, models
 
 from core.models import Chunk, SearchResult
+from index.embedder import bm25, document_text, keyword_text
 
 
 class VectorStore:
     def __init__(self, directory: Path, repo_id: str) -> None:
         self.client = QdrantClient(path=str(directory / "qdrant"))
         self.collection = f"repo_{repo_id}"
+        self.keywords = f"bm25_{repo_id}"
 
     def close(self) -> None:
         self.client.close()
@@ -33,8 +35,55 @@ class VectorStore:
         self.client.upsert(self.collection, points=points, wait=True)
 
     def delete(self) -> None:
-        if self.client.collection_exists(self.collection):
-            self.client.delete_collection(self.collection)
+        for name in (self.keywords, self.collection):
+            if self.client.collection_exists(name):
+                self.client.delete_collection(name)
+
+    def ensure_keywords(self) -> None:
+        # Snapshots are immutable. An incomplete build can resume by upserting the same IDs.
+        if self.client.collection_exists(self.keywords):
+            if self.client.count(self.keywords).count == self.client.count(self.collection).count:
+                return
+        else:
+            self.client.create_collection(
+                self.keywords, vectors_config={},
+                sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
+            )
+        offset = None
+        while True:
+            records, offset = self.client.scroll(
+                self.collection, offset=offset, limit=64, with_payload=True, with_vectors=False
+            )
+            if not records:
+                break
+            texts = [keyword_text(document_text(Chunk(**r.payload))) for r in records]
+            points = [
+                models.PointStruct(
+                    id=record.id,
+                    vector={"bm25": models.SparseVector(
+                        indices=vector.indices.tolist(), values=vector.values.tolist()
+                    )},
+                )
+                for record, vector in zip(records, bm25().embed(texts), strict=True)
+            ]
+            self.client.upsert(self.keywords, points=points, wait=True)
+            if offset is None:
+                break
+
+    def keyword_search(self, question: str, limit: int = 30) -> list[SearchResult]:
+        self.ensure_keywords()
+        vector = next(iter(bm25().query_embed(keyword_text(question))))
+        if not len(vector.indices):
+            return []
+        hits = self.client.query_points(
+            self.keywords, using="bm25", limit=limit, with_payload=False,
+            query=models.SparseVector(indices=vector.indices.tolist(), values=vector.values.tolist()),
+        ).points
+        if not hits:
+            return []
+        records = self.client.retrieve(self.collection, ids=[hit.id for hit in hits])
+        chunks = {r.id: Chunk(**r.payload) for r in records}
+        return [SearchResult(chunks[hit.id], hit.score) for hit in hits]
 
     def search(self, vector: list[float], limit: int = 8) -> list[SearchResult]:
         hits = self.client.query_points(

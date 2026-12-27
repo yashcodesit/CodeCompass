@@ -10,12 +10,13 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 4. Pass each path and its text to the chunker. Python module code, decorated functions, class summaries and methods get separate ranges. A class summary contains its header and other code outside methods. Nested functions stay with their enclosing function. Other text and unparseable Python use line windows.
 
 5. Save an indexing record in SQLite after cloning. Prefix each chunk with its path and any class and function names. Encode batches with FastEmbed running Jina locally. Selecting Voyage explicitly sends this content to its API.
-6. Store each vector with the original chunk in a Qdrant collection named for the repository ID. Save the final chunk count and ready status in SQLite. On a batch error, remove the partial collection and mark the record failed. The temporary clone is removed when the operation ends.
+6. Store each dense vector with the original chunk in Qdrant. Read stored text in batches of 64 and create FastEmbed BM25 vectors in a second collection with matching point IDs. Keep the original names and add component words for snake_case and camelCase identifiers. Qdrant applies inverse document frequency within each snapshot.
+7. Save the final chunk count and ready status in SQLite. On a batch error, remove both collections and mark the record failed. The temporary clone is removed when the operation ends. Older snapshots build the keyword collection on first search from their saved chunks. If interrupted, the next search rewrites the incomplete collection using the same IDs.
 
 ## Question answering
 
 1. The CLI calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
-2. Search uses the existing embedding model and retrieves up to eight chunks from Qdrant once. The service closes the store and builds one JSON prompt with evidence and separate system instructions.
+2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. The top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
 3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
 4. Pydantic parses the same claim structure for both providers. An explicit empty claims list means no evidence was found. Each claim must cite an exact retrieved path and line range. Invalid citations suppress the answer and links. Neither case triggers another request. The CLI displays the responding model, answer and unique verified links.
 
@@ -25,7 +26,10 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | --- | --- |
 | `cli.py` | Runs index and ask commands and prints snapshot details or cited answers. |
 | `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
-| `query/search.py` | Checks the embedding model and retrieves up to eight matches from the selected snapshot. |
+| `query/search.py` | Retrieves dense and sparse matches, combines ranks and selects up to eight chunks. |
+| `query/rerank.py` | Loads a local cross-encoder on demand and sorts candidates by relevance. |
+| `tests/conftest.py` | Supplies offline stopwords for tests using the real BM25 encoder. |
+| `tests/test_hybrid.py` | Tests keyword indexing, old snapshots, fusion, reranking and the off switch. |
 | `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
 | `query/answer.py` | Checks citation ranges and builds GitHub links for either model. |
 | `tests/test_query.py` | Checks search, CLI model names, errors and citation validation offline. |
@@ -34,8 +38,8 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | `query/providers/gemini.py` | Calls the Gemini OpenAI-compatible endpoint in JSON mode. |
 | `query/providers/nvidia.py` | Calls NVIDIA chat completions with Nemotron reasoning disabled. |
 | `tests/test_llm.py` | Simulates provider failures and checks call order, timeouts, credentials and no retries. |
-| `index/embedder.py` | Adds file and symbol names to code and generates local Jina or optional Voyage vectors. |
-| `index/vector_store.py` | Writes, searches and deletes local Qdrant collections with source text and line numbers. |
+| `index/embedder.py` | Prepares identifiers and provides Jina or Voyage dense embeddings and FastEmbed BM25. |
+| `index/vector_store.py` | Stores, searches and deletes dense and sparse collections and resolves matches to source lines. |
 | `index/repo_db.py` | Saves and reads repository metadata and indexing status in SQLite. |
 | `tests/test_index.py` | Tests CLI output, multiple batches, persistence, failure cleanup, empty input and mocked Voyage calls. |
 | `.gitignore` | Keeps private instructions, secrets, local data and Python caches out of Git. |
@@ -55,6 +59,10 @@ The CLI passes the URL to `core.service.index_repo`. Only the service coordinate
 | `README.md` | Existing project overview. |
 
 ## Design and interview questions
+
+**Why combine two searches?** Dense vectors can find related concepts when wording differs. BM25 helps with distinctive names and rare terms. Their scores use different scales, so fusion combines positions. A match near the top of both lists receives two contributions.
+
+**Why rerank only 30 chunks?** A cross-encoder processes the question and each candidate together, which costs more than comparing saved vectors. Limiting the candidate set bounds this work. The default is `Xenova/ms-marco-MiniLM-L-6-v2`. Its first use downloads model files. Both it and `Qdrant/bm25` are supported by [FastEmbed](https://qdrant.github.io/fastembed/examples/Supported_Models/). Phase 6 will measure retrieval quality.
 
 **What does citation validation prove?** The cited range was retrieved from this snapshot. CodeCompass builds links from its stored commit and URL-encoded paths. A model can still misinterpret a real source, so readers should check the linked lines.
 

@@ -51,6 +51,7 @@ def index_repo(url: str) -> Repo:
             with closing(VectorStore(settings.data_dir, repo.id)) as store:
                 try:
                     count = _index(root, settings, store)
+                    store.ensure_keywords()
                     ready = replace(repo, status="ready", chunks=count)
                     db.save(ready)
                 except Exception:
