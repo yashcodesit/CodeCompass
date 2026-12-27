@@ -52,7 +52,10 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 1. The CLI or API calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
 2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. The top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
 3. By default, try `gemini-3.8-flash` first. If unavailable, try `nvidia/nemotron-3-ultra-550b-a55b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
-4. Pydantic parses the same claim structure for both providers. An explicit empty claims list means no evidence was found. Each claim must cite an exact retrieved path and line range. Invalid citations suppress the answer and links. Neither case triggers another request. The CLI displays the responding model, answer and unique verified links.
+4. With reranking enabled, search keeps the best semantic match in the first eight results. If absent, it takes slot eight before the prompt is built. The first seven results stay in order. With reranking off, search preserves fusion order.
+5. Pydantic parses the same claim structure for both providers. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. If both providers give invalid citations, the app reports a validation error without exposing the rejected text.
+
+For diagnostics, enable DEBUG on `query.search` and `query.llm` only. Search lists the dense, keyword, fused and reranked positions of the chunks in final prompt order. A missing position means that chunk was absent from the list. The router logs the provider and a short failure reason. Neither logger includes keys, prompts, model output or source text.
 
 ## Retrieval evaluation
 
@@ -64,6 +67,7 @@ Each question supplies a file and function name. Python's standard library parse
 2. **AST** uses Tree-sitter chunks capped at 30 lines with class and function labels where available. Both baselines use the same local Jina model and question vectors.
 3. **AST + hybrid** adds BM25 and combines ranks with the application’s fusion function.
 4. **AST + hybrid + rerank** reorders those same 30 candidates with MiniLM. The benchmark asks for all 30 ranks. The application still sends only eight chunks to the provider.
+5. **Protected semantic** applies the app's last selection step. It moves the top dense hit into eighth place if it was lower or missing, removes duplicates and keeps up to 30 results for scoring.
 
 Each mode has one relevant target per question. Recall@8 is the share found in positions 1–8. Mean reciprocal rank (MRR) averages the inverse of each first matching position through rank 30. A miss contributes zero. A match at rank 9 earns zero for Recall@8 and 1/9 for MRR. Temporary Qdrant stores close before their directories are removed. No LLM runs during scoring.
 
@@ -71,7 +75,7 @@ Each mode has one relevant target per question. Recall@8 is the share found in p
 
 `python -m eval.run_public` evaluates the three pinned packages in the [README](../README.md#public-repository-benchmark). It reads eligible Python files under each package's `src` directory, normalizes line endings and checks a content digest before loading Jina. Tests, documentation and examples outside that directory never enter the index. The runner only parses text from these checkouts. It neither imports packages from them nor runs their code.
 
-Each repository has 12 labeled questions and its own isolated collections. The runner groups similarly sized chunks to reduce padding during embedding. It uses six CPU threads for Jina by default. The web app and CLI keep two threads. All four strategies share each question vector, and MiniLM can only reorder the same top 30 hybrid candidates. If the target is missing from this set, reranking cannot retrieve it.
+Each repository has 12 labeled questions and its own isolated collections. The runner groups similarly sized chunks to reduce padding during embedding. It uses six CPU threads for Jina by default. The web app and CLI keep two threads. All five strategies share each question vector. MiniLM only reorders the top 30 hybrid candidates. The final selection step can bring back the best dense hit from outside that set.
 
 Compare ranks in pairs for each question. Moving from rank 7 to 2 improves reciprocal rank while leaving Recall@8 unchanged. Moving from rank 9 to 8 improves both. Compare the pooled metrics with each project's results to see whether a change is consistent.
 
@@ -118,13 +122,13 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `.env.example` | Shows the settings and leaves key fields blank. |
 | `requirements.txt` | Pins direct Python dependencies for ingestion, retrieval, API calls, serving and tests. |
 | `eval/questions.json` | Lists natural-language questions and their expected Python files and functions. |
-| `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for four strategies. |
+| `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for five strategies. |
 | `eval/run_public.py` | Checks the source snapshots and runs paired comparisons per package and overall. |
 | `eval/public/requests.json` | Labels 12 questions about HTTP requests, redirects, cookies and responses. |
 | `eval/public/flask.json` | Labels 12 questions about web requests, configuration, sessions and templates. |
 | `eval/public/packaging.json` | Labels 12 questions about Python package metadata, versions and compatibility. |
 | `eval/public/ranks.csv` | Records the first matching rank for each target across the four strategies. |
-| `tests/test_eval.py` | Checks labels, line boundaries, scoring, missing results and the four retrieval paths. |
+| `tests/test_eval.py` | Checks labels, line boundaries, scoring, missing results and the five retrieval paths. |
 | `core/config.py` | Reads local settings, lets environment variables override them and checks limits. |
 | `core/models.py` | Defines repository, chunk, search result and answer records. |
 | `ingest/clone.py` | Validates the GitHub address, fetches the latest snapshot and records its commit. |

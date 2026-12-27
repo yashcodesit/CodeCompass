@@ -359,3 +359,28 @@ Open a copy of the workbook, follow each source link and enter Yes or No in colu
 - Matched the workbook to the benchmark questions and saved FastAPI responses. Checked that verdicts and notes are blank and the reviewed count is zero.
 - Ran `.\.venv\Scripts\python.exe -m pytest -q` (75 passed in 14.24 seconds) and `npm --prefix frontend run build` (passed in 4.14 seconds).
 - Citation accuracy is **not measured**. Open a copy of Citation review and use column F to record manual verdicts. The separate Hello-World example is excluded.
+
+## Protect semantic matches and retry rejected answers — 2026-12-27
+
+| File | Change |
+| --- | --- |
+| `query/search.py` | Keeps the strongest semantic match in the first eight when reranking and logs ranks at DEBUG. |
+| `query/llm.py` | Tries the fallback for empty claims and failed checks, logs safe reasons and preserves explicit no-evidence responses. |
+| `query/answer.py` | Checks citations before provider selection completes and rejects unknown ranges. |
+| `eval/run_eval.py` | Scores the protected list as a fifth strategy. |
+| `eval/run_public.py` | Compares the effects of reranking and semantic protection separately. |
+| `tests/test_hybrid.py` | Checks slot eight, deduplication, disabled reranking and rank diagnostics. |
+| `tests/test_llm.py` | Checks fallback on empty claims. |
+| `tests/test_query.py` | Covers failed citation checks, shared prompts and no-evidence replies. |
+| `tests/test_eval.py` | Checks the fifth strategy and paired comparisons. |
+| `README.md` | Reports paired ranks, final providers and first-pass outcomes. |
+| `docs/ARCHITECTURE.md` | Describes selection, validation and diagnostics. |
+| `docs/citation-review.xlsx` | Records 60 new responses, source links, ranks and fallback reasons. |
+| `docs/PROGRESS.md` | Records the run and outstanding review. |
+
+### Verification and remaining work
+
+- Ran `.\.venv\Scripts\python.exe -m pytest -q` (86 passed in 11.06 seconds) and `npm --prefix frontend run build` (passed in 3.04 seconds).
+- Used the FastAPI ask route at `132a585` on the saved benchmark indexes. The first pass yielded 59 cited responses. CodeCompass question 11 succeeded on a separate submission. Final totals were 55 Gemini and 5 NVIDIA answers. Both previously uncited questions received citations.
+- Compared target positions on the same 60 queries. Protecting the best semantic result increased Recall@8 from 55/60 to 56/60 and MRR through rank 30 from 0.6627 to 0.6641. Use `.\.venv\Scripts\python.exe -m eval.run_eval` for the current tree and `.\.venv\Scripts\python.exe -m eval.run_public` for the pinned public checkouts described in the README. These commands evaluate retrieval without provider calls.
+- Reopened the workbook and checked the saved responses, links, rank columns, formulas and empty verdicts. Citation accuracy remains **not measured** until the 89 claim and source pairs are reviewed by hand.

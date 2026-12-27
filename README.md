@@ -35,7 +35,7 @@ This is one recorded response. Its manual citation verdict is blank.
 | Done | Answers with sources | See the answering model, claim text and verified file ranges. Open each range on GitHub. |
 | Done | Provider fallback | Try a second configured provider when the first cannot return a usable response. |
 | Done | Web app and CLI | Use the same stored indexes from either interface. Each question stands alone. |
-| Done | Retrieval evaluation | Compare four search strategies on this project and three public packages. |
+| Done | Retrieval evaluation | Compare five search strategies on this project and three public packages. |
 | Done | Manual review sheet | Record whether individual source ranges support the claims that cite them. |
 | Planned | Persistent conversations | Keep chat history after reload and use earlier turns in follow-up questions. |
 | Planned | Durable indexing jobs | Resume interrupted work after a server restart. |
@@ -161,12 +161,13 @@ flowchart TD
     Search --> R[Reciprocal rank fusion]
     R -->|Enabled| M[MiniLM reranking]
     R -->|Disabled| P[Prompt with up to 8 chunks]
-    M --> P
+    M --> Keep[Keep the strongest semantic match] --> P
     P --> A[Primary LLM]
-    A -->|Unavailable or unusable reply| L[Fallback LLM]
-    A -->|Structured claims| V[Check citations]
-    L -->|Structured claims| V
-    V --> Out[Plain text and GitHub links]
+    A --> V[Check claims and citations]
+    V -->|Primary failed or returned no usable claims| L[Fallback LLM]
+    L --> V
+    V -->|Valid| Out[Plain text and GitHub links]
+    V -->|No attempts left| Stop[No evidence or provider error]
     Out --> UI
     Out --> CLI
 ```
@@ -185,7 +186,7 @@ flowchart TD
 2. The search code embeds the question and gets up to 30 semantic and 30 keyword hits from the selected snapshot. It merges the rankings, optionally reranks the top 30, then keeps up to eight chunks.
 3. The prompt passes the question, source text and exact citation labels as JSON. Separate instructions tell the model to treat repository text as untrusted data and answer only from the supplied evidence.
 4. The router tries each distinct model at most once. Missing keys, timeouts, network failures, HTTP errors, incomplete messages or unusable JSON can trigger fallback. If both fail, the app reports a reason for each without returning raw response bodies.
-5. The validator checks each claim and citation. The UI and CLI show the model, answer and unique links. A valid empty claims list means the model found no evidence. It stops the provider sequence.
+5. Each provider must return claims with valid citations. An empty claim list or rejected citation triggers fallback with the same evidence. If neither provider produces a valid answer but one explicitly found no evidence, the app shows that response without links. Otherwise it reports the provider errors.
 
 ### HTTP API
 
@@ -241,6 +242,8 @@ The dense encoder sees the path, available class and function names, and chunk t
 
 The two searches use different score scales. CodeCompass combines their positions instead of adding the raw scores. MiniLM can then read each question and candidate together and change their order. It cannot recover a target missing from the fused candidate set. With fewer than two candidates, the app skips the model call.
 
+With reranking enabled, the app keeps the strongest semantic match in the prompt. If MiniLM left it outside the first eight, it moves into slot eight and the previous eighth result drops out of the prompt. This can recover code that uses different words from the question. It can also displace a useful result. With `RERANK=false`, the app keeps the first eight fused results unchanged.
+
 ### Citations
 
 Each claim needs at least one exact `path:start-end` label from the retrieved chunks. The validator rejects an answer if a claim is empty, lacks citations, includes an inline URL or line range, or cites an unknown label. It builds links itself using the recorded commit and URL-encoded path, then removes duplicate sources. React renders the answer as text.
@@ -255,7 +258,7 @@ These checks establish that the cited range was retrieved. Only a reader can dec
 | Keyword rarity | `IDF = ln(1 + (N − df + 0.5) / (df + 0.5))` | Qdrant counts all chunks in the snapshot as N. A term found in fewer chunks (df) gets more weight. |
 | BM25 | `sum(IDF × f × 2.2 / (f + 1.2 × (0.25 + 0.75 × L / 256)))` | Sum over distinct processed query terms. f is how often a term appears in the chunk. L is its processed token count. Repetition helps less with each occurrence. |
 | Reciprocal rank fusion | `score = sum(1 / (60 + rank))` | Add one contribution per list containing the chunk. Ranks start at 1. A missing chunk earns zero from that list. |
-| Reranking | Sort by the cross-encoder score, highest first | MiniLM replaces the fused order. Its scores are not probabilities. |
+| Reranking | Sort by MiniLM score, highest first, then keep the top semantic hit in the first eight | Insert it once at position 8 if missing, shift later hits down and keep at most 30 for evaluation. |
 | Recall@8 | `questions with the target in the first 8 / all questions` | Each benchmark question has one labeled target. |
 | Mean reciprocal rank (MRR) | `sum(1 / first matching rank) / all questions` | The evaluator checks up to 30 positions. A miss contributes zero. |
 | Manual citation accuracy | `supported pairs / reviewed pairs` | A pair is one claim and one cited range. No completed reviews means **not measured**. |
@@ -268,23 +271,42 @@ The BM25 constants come from the installed FastEmbed defaults. The reference len
 
 The runs below took place on **December 27, 2026**, local time. The test machine reported Windows 11, an Intel Core i5-13500H with 12 cores and 16 logical processors, and 15.7 GiB of physical memory. These hardware details were read during the timing run on the same machine. The earlier retrieval runs did not record separate hardware logs. The public evaluation used six Jina CPU threads. The single-project evaluation used two.
 
-The CodeCompass source used for the self-benchmark was committed as [`2b8fe80`](https://github.com/yashcodesit/CodeCompass/commit/2b8fe806a5c2f26cecb3beba363d974f13426982). The public benchmark and its results were committed as [`5ca2694`](https://github.com/yashcodesit/CodeCompass/commit/5ca26940e78d47ebbbe0b374270ecf13f26df981). The timing run, test rerun and frontend build used the latter code revision.
+The original CodeCompass self-benchmark used [`2b8fe80`](https://github.com/yashcodesit/CodeCompass/commit/2b8fe806a5c2f26cecb3beba363d974f13426982). The public retrieval benchmark and Hello-World timing run used [`5ca2694`](https://github.com/yashcodesit/CodeCompass/commit/5ca26940e78d47ebbbe0b374270ecf13f26df981). The updated live benchmark, Python tests and frontend build used [`132a585`](https://github.com/yashcodesit/CodeCompass/commit/132a585c9649c64978b9b5b4e5c2e1269d2c01a7).
 
 ### Live benchmark results
 
-**58 of 60 responses included citations.** The other two were CodeCompass questions where the app said it could not find an answer in the retrieved code. **Citation accuracy is not measured.** The [Excel workbook](docs/citation-review.xlsx) contains all 60 responses and 86 claim and source pairs for manual review.
+**All 60 final responses included citations.** The first pass produced 59 cited answers. On CodeCompass question 11, Gemini cited an unknown range and NVIDIA returned an invalid response format. A separate submission succeeded with Gemini. Each model was tried at most once per submission. The [previous run](https://github.com/yashcodesit/CodeCompass/tree/0f094183f53ebdf954c36834a36988eb3581ba19) had 58 cited responses after one resubmission.
 
-| Repository | Questions | Responses with citations | Gemini | NVIDIA fallback | Claim and source pairs |
+**Citation accuracy is not measured.** The [Excel workbook](docs/citation-review.xlsx) contains all final responses and 89 claim and source pairs with blank verdicts. Four questions received citations even though the expected function was outside the first eight results. Review the lines to judge whether they support each claim.
+
+| Indexed revision | Questions | Cited responses | Gemini | NVIDIA fallback | Claim and source pairs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Requests](https://github.com/psf/requests/tree/411597aec6a58dd07c89e27edfd3c092fc5a9cb8) | 12 | 12 | 10 | 2 | 17 |
-| [Flask](https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e) | 12 | 12 | 12 | 0 | 24 |
-| [Packaging](https://github.com/pypa/packaging/tree/219904a1428b96bf7031d11738dc45b42c241b2b) | 12 | 12 | 11 | 1 | 18 |
-| [CodeCompass](https://github.com/yashcodesit/CodeCompass/tree/5ca26940e78d47ebbbe0b374270ecf13f26df981) | 24 | 22 | 21 | 3 | 27 |
-| **Total** | **60** | **58** | **54** | **6** | **86** |
+| [Requests](https://github.com/psf/requests/tree/411597aec6a58dd07c89e27edfd3c092fc5a9cb8) | 12 | 12 | 12 | 0 | 15 |
+| [Flask](https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e) | 12 | 12 | 12 | 0 | 23 |
+| [Packaging](https://github.com/pypa/packaging/tree/219904a1428b96bf7031d11738dc45b42c241b2b) | 12 | 12 | 12 | 0 | 21 |
+| [CodeCompass](https://github.com/yashcodesit/CodeCompass/tree/5ca26940e78d47ebbbe0b374270ecf13f26df981) | 24 | 24 | 19 | 5 | 30 |
+| **Total** | **60** | **60** | **55** | **5** | **89** |
 
-On December 27, 2026, the [app at `b91e673`](https://github.com/yashcodesit/CodeCompass/commit/b91e673cbec54205baf3b778747e0b6212618223) processed the same questions as the retrieval benchmarks through its FastAPI ask route. Each repository had a separate index of the benchmark Python files, with a 30-line chunk limit, Jina embeddings, hybrid search and MiniLM reranking. The route called Gemini `gemini-3.5-flash-lite` first and NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` as fallback.
+The FastAPI ask route processed the same questions against the same four saved Python indexes. Each used a 30-line chunk limit, Jina embeddings, hybrid search and MiniLM reranking. Gemini `gemini-3.5-flash-lite` answered first when possible. NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` answered five times after two empty claim lists, two HTTP 503 errors and one unknown citation. Live results can vary between calls. Indexing and response times for this batch were **not measured**.
 
-The model columns count final responses. One CodeCompass request failed with both providers and succeeded on a separate submission. It counts once. Indexing and response times for this batch were **not measured**. The timings below come from a separate one-question run.
+#### What changed in retrieval?
+
+For each question we scored the same ranked list before and after protecting the top semantic hit. Each question has equal weight. Ranks through 30 count toward MRR. Only eight chunks reach the model.
+
+| Repository | Top-8 hits before | Top-8 hits after | MRR before | MRR after |
+| --- | ---: | ---: | ---: | ---: |
+| Requests | 12/12 | 12/12 | 0.7321 | 0.7321 |
+| Flask | 12/12 | 12/12 | 0.7847 | 0.7847 |
+| Packaging | 10/12 | 10/12 | 0.6580 | 0.6577 |
+| CodeCompass | 21/24 | 22/24 | 0.5694 | 0.5729 |
+| **All questions** | **55/60 (91.67%)** | **56/60 (93.33%)** | **0.6627** | **0.6641** |
+
+The gain came from one CodeCompass question. One Packaging target moved from rank 16 to 17, outside the prompt in both cases. The other 58 target ranks stayed the same. The change was designed using CodeCompass questions, so this small gain may not carry over to new repositories.
+
+#### The two previously uncited questions
+
+- **Shallow checkout revision.** The target stayed at rank 2. In this run Gemini cited an unknown range. NVIDIA returned a citation to [the checkout code](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/ingest/clone.py#L26-L46) using the same evidence. The original run did not save the rejection reason.
+- **Newest snapshot first.** The top semantic result ranked 24th after MiniLM. Moving it to slot 8 brought [the database query](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/index/repo_db.py#L37-L42) into the prompt. Gemini cited it.
 
 ### Hello-World timing and automated checks
 
@@ -295,8 +317,8 @@ The model columns count final responses. One CodeCompass request failed with bot
 | Indexing time | **5.64 seconds** for one call to `index_repo`, including the shallow clone and local storage |
 | Response time | **4.48 seconds** for one call to `ask`, including retrieval, Gemini generation and citation checks |
 | Citation accuracy | **Not measured**. See the [manual review sheet](docs/citation-review.xlsx). |
-| Python tests | **75 passed** in 9.01 seconds on the rerun |
-| Frontend | Production build passed in 2.65 seconds. Automated browser test count was not measured. |
+| Python tests | **86 passed** in 11.06 seconds |
+| Frontend | Production build passed in 3.04 seconds. Automated browser test count was not measured. |
 
 The timing run used a temporary data directory, cached model files and Python's `time.perf_counter()` around each service call. It excluded interpreter startup, browser rendering and initial model downloads. The single result skipped cross-encoder inference. These timings are individual observations. Typical latency, high-percentile latency and large-repository indexing time were **not measured**.
 
@@ -304,7 +326,7 @@ The timing run used a temporary data directory, cached model files and Python's 
 
 For each question, the evaluator locates a single expected function using Python's standard library parser. A hit must match the file and include the definition line. Labels are independent of the chunker's own function names. The benchmark uses local Jina vectors and temporary Qdrant collections. It makes no LLM calls.
 
-Each splitter has a 30-line cap for comparison. The app normally uses 100. Line windows can contain several definitions. AST means abstract syntax tree, the structure Tree-sitter uses to separate definitions. Hybrid adds BM25 and rank fusion. The final strategy reranks the same 30 hybrid candidates with MiniLM.
+Each splitter has a 30-line cap for comparison. The app normally uses 100. Line windows can contain several definitions. AST means abstract syntax tree, the structure Tree-sitter uses to separate definitions. Hybrid adds BM25 and rank fusion. The historical tables below compare four strategies through MiniLM reranking. The evaluation commands now also report a fifth strategy that protects the top semantic hit.
 
 | Source revision | Questions | Python files | Line chunks | AST chunks | Indexing time | Answer time | Citation accuracy |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -380,7 +402,7 @@ To evaluate a single package, append `--repo psf/requests`, `--repo pallets/flas
 
 **Citation accuracy is not measured.** A retrieval hit means the expected definition was found. A citation check means the exact range was retrieved. Neither tells us whether the answer interpreted the lines correctly.
 
-Download the [Excel workbook](docs/citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and commit for each question. **Citation review** gives each claim and cited range its own row so you can check them separately.
+Download the [Excel workbook](docs/citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and indexed commit for each question. Columns H–K show the expected function, its ranks before and after protecting the best semantic hit, and why the fallback answered. **Citation review** gives each claim and cited range its own row so you can check them separately.
 
 1. Start at row 10 of **Citation review**. Read the claim in D. The earlier Hello-World example in row 9 is excluded from the score.
 2. Select **View lines** in E. Compare the claim with the lines at that commit. In F choose **Yes** if the cited lines support the whole claim, **No** if they do not, or leave it blank while undecided. Use G for notes.
@@ -407,13 +429,13 @@ The paths are relative to the repository root. Expand the list for one line per 
 | `core/service.py` | Coordinates indexing, retrieval, prompt construction and answer generation. |
 | `docs/ARCHITECTURE.md` | Explains the design, files and tradeoffs. |
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
-| `docs/citation-review.xlsx` | Contains 60 live responses and 86 claim and source pairs with blank verdicts. |
+| `docs/citation-review.xlsx` | Contains 60 live responses, paired target ranks and 89 claim and source pairs with blank verdicts. |
 | `eval/public/flask.json` | Labels 12 questions about web requests, configuration, sessions and templates. |
 | `eval/public/packaging.json` | Labels 12 questions about Python package metadata, versions and compatibility. |
 | `eval/public/ranks.csv` | Records the first matching rank for each target across the four strategies. |
 | `eval/public/requests.json` | Labels 12 questions about HTTP requests, redirects, cookies and responses. |
 | `eval/questions.json` | Lists natural-language questions and their expected Python files and functions. |
-| `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for four strategies. |
+| `eval/run_eval.py` | Builds isolated indexes and prints ranks, Recall@8 and MRR for five strategies. |
 | `eval/run_public.py` | Checks the source snapshots and runs paired comparisons per package and overall. |
 | `frontend/index.html` | Provides the document where React mounts. |
 | `frontend/package-lock.json` | Locks the dependency tree for reproducible npm installs. |
