@@ -6,4 +6,4 @@ URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
 
 def generate(key: str, model: str, prompt: str, timeout: float) -> str:
-    return complete(URL, key, model, prompt, timeout, response_format={"type": "json_object"})
+    return complete(URL, key, model, prompt, timeout)

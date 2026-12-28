@@ -10,10 +10,12 @@ import pytest
 
 from core.config import Settings, load_settings
 from query.llm import generate
-from query.prompt import SYSTEM
+from core.models import Chunk
+from query.prompt import SYSTEM, build_prompt
 from query.providers import gemini, nvidia
 
-REPLY = '{"claims":[{"text":"Hello","citations":["README:1-1"]}]}'
+PROMPT = build_prompt("question", [Chunk("README", 1, 1, "hello", "text")])
+REPLY = '{"claims":[{"text":"Hello","citations":["C1"]}]}'
 
 
 @pytest.fixture
@@ -65,7 +67,7 @@ def test_http_fallback(settings: Settings, status: int) -> None:
         return httpx.Response(200, json={"choices": [choice]})
 
     with patch("httpx.HTTPTransport", side_effect=lambda **kw: httpx.MockTransport(respond)) as ctor:
-        assert generate(settings, "question")[1] == settings.fallback_model
+        assert generate(settings, PROMPT)[1] == settings.fallback_model
         assert all(call.kwargs["retries"] == 0 for call in ctor.call_args_list)
     assert [str(r.url) for r in requests] == [gemini.URL, nvidia.URL]
     for request, key, model in zip(requests, ["fake-primary", "fake-backup"],
@@ -74,8 +76,13 @@ def test_http_fallback(settings: Settings, status: int) -> None:
         assert request.extensions["timeout"]["read"] == 13
         body = json.loads(request.content)
         assert body["model"] == model
+        assert body["response_format"]["type"] == "json_schema"
+        fmt = body["response_format"]["json_schema"]
+        assert fmt["strict"] is True
+        claim = fmt["schema"]["properties"]["claims"]["items"]
+        assert claim["properties"]["citations"]["items"]["enum"] == ["C1"]
         assert body["messages"] == [{"role": "system", "content": SYSTEM},
-                                    {"role": "user", "content": "question"}]
+                                    {"role": "user", "content": PROMPT}]
 
 
 def test_missing_primary_key(settings: Settings) -> None:
@@ -101,7 +108,7 @@ def test_both_fail(settings: Settings, caplog: pytest.LogCaptureFixture) -> None
         patch.object(nvidia, "generate", side_effect=httpx.ReadTimeout("fake-backup")) as second,
         pytest.raises(RuntimeError, match="Neither") as error,
     ):
-        generate(settings, "hi")
+        generate(settings, PROMPT)
     first.assert_called_once()
     second.assert_called_once()
     assert "fake-" not in str(error.value) + caplog.text
@@ -120,7 +127,7 @@ def test_outage_and_missing_function(settings: Settings) -> None:
         patch("httpx.HTTPTransport", side_effect=lambda **kw: httpx.MockTransport(respond)),
         pytest.raises(RuntimeError) as error,
     ):
-        generate(settings, "question")
+        generate(settings, PROMPT)
     message = str(error.value)
     assert "gemini: HTTP 503 (provider unavailable" in message
     assert "nvidia: HTTP 404 (model unavailable for this account" in message
@@ -130,5 +137,42 @@ def test_outage_and_missing_function(settings: Settings) -> None:
 def test_truncated(settings: Settings) -> None:
     choice = {"message": {"content": REPLY}, "finish_reason": "length"}
     transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"choices": [choice]}))
-    with patch("httpx.HTTPTransport", return_value=transport), pytest.raises(RuntimeError):
-        generate(settings, "hi")
+    with patch("httpx.HTTPTransport", return_value=transport), pytest.raises(
+        RuntimeError, match="truncated response"
+    ):
+        generate(settings, PROMPT)
+
+
+@pytest.mark.parametrize(("raw", "category"), [
+    ("fake-primary", "invalid answer JSON"),
+    ('{"claims":[{"text":"fake-primary"}]}', "missing answer field"),
+    ('{"claims":"fake-primary"}', "incorrect answer field type"),
+    ('{"claims":[],"unexpected":"fake-primary"}', "unexpected answer field"),
+    ("   ", "empty response"),
+])
+def test_private_diagnostics(settings: Settings, caplog, raw: str, category: str) -> None:
+    caplog.set_level("DEBUG", logger="query.llm")
+    with (
+        patch.object(gemini, "generate", return_value=raw),
+        patch.object(nvidia, "generate", return_value=REPLY),
+    ):
+        assert generate(settings, PROMPT)[1] == settings.fallback_model
+    assert category in caplog.text
+    assert "fake-primary" not in caplog.text and PROMPT not in caplog.text
+
+
+@pytest.mark.parametrize(("body", "category"), [
+    (b"secret", "invalid provider JSON"),
+    (b'{"choices":[]}', "missing provider field"),
+    (b'{"choices":[{"finish_reason":"content_filter"}]}', "incomplete response"),
+    (b'{"choices":[{"finish_reason":"stop","message":{"content":["secret"]}}]}',
+     "incorrect provider field type"),
+])
+def test_provider_diagnostics(settings: Settings, body: bytes, category: str) -> None:
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=body))
+    with (
+        patch("httpx.HTTPTransport", return_value=transport),
+        pytest.raises(RuntimeError, match=category) as error,
+    ):
+        generate(settings, PROMPT)
+    assert "secret" not in str(error.value)

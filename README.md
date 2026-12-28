@@ -73,7 +73,7 @@ $repoId = Read-Host "Paste the full repository ID printed above"
 
 1. **Index** a shallow clone. Tree-sitter splits Python, JavaScript and TypeScript (including JSX and TSX) by definition. Other readable files use line windows. Existing snapshots stay searchable while a new one indexes.
 2. **Search** by meaning and keyword. The app combines ranks and sends up to eight chunks. Set `RERANK=true` to try MiniLM without rebuilding the index.
-3. **Check** the answer. CodeCompass rejects citations outside the supplied ranges and tries the fallback when needed. Open the linked lines to verify each claim.
+3. **Check** the answer. Both models cite short IDs such as `C1` using a shared JSON schema. Python checks each ID and builds the file and line links from the index. Open the linked lines to verify each claim.
 
 ## Explore the code
 
@@ -86,9 +86,9 @@ Existing snapshots still work. Index again only if you want the new JS and TS ch
 
 ## Results
 
-On December 28, 2026, the app returned **56 cited answers on the first pass** and **60/60 after four resubmissions**. The previous run needed one resubmission. Median first-pass response time was **8.11 seconds**.
+In the December 28 live benchmark, **59 of 60 questions received cited answers on the first pass**, up from 56. Neither provider returned an unknown citation or malformed response. One question about snapshot sorting still returned only search matches after a second submission. The previous run reached 60 cited answers after four resubmissions.
 
-With reranking off, mean reciprocal rank rose from **0.6641 to 0.7000**. The expected definition appeared in the top eight for **55/60** questions, down from 56. Human citation accuracy is **not measured**. The [review workbook](docs/citation-review.xlsx) has 87 claim and source pairs with blank verdicts.
+Median first-pass time fell from **8.11 to 5.44 seconds**. Retrieval stayed at **55/60** expected definitions in the top eight and **0.7000 MRR**. Human citation accuracy is **not measured**. The [review workbook](docs/citation-review.xlsx) has 95 claim and source pairs with blank verdicts.
 
 [Results and reproduction steps](docs/BENCHMARKS.md) · [Settings and design](docs/ARCHITECTURE.md) · [Test history](docs/PROGRESS.md)
 

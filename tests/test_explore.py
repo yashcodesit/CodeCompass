@@ -83,7 +83,7 @@ def test_events(client, mode):
         patch("core.service.search", return_value=[SearchResult(SOURCE, 1)]) as search,
         patch("query.llm.gemini.generate", side_effect=TimeoutError("secret")) as first,
         patch("query.llm.nvidia.generate", return_value="" if mode == "outage" else
-              '{"claims":[{"text":"True","citations":["auth.py:1-2"]}]}') as second,
+              '{"claims":[{"text":"True","citations":["C1"]}]}') as second,
     ):
         response = client.post(ROUTE + "/stream", json=payload)
     assert "login_user" in search.call_args.args[1]

@@ -7,20 +7,20 @@ from urllib.parse import quote
 from core.config import Settings
 from core.models import Answer, Chunk, Repo
 from query.llm import Response, generate
-from query.prompt import citation
+from query.prompt import chunk_map, citation
 
 NOT_FOUND = Answer("I couldn't find an answer in the retrieved code.", (), ())
 
 
 def citation_error(chunks: list[Chunk], response: Response) -> str | None:
-    available = {citation(c) for c in chunks}
+    available = chunk_map(chunks)
     for claim in response.claims:
         text = claim.text.strip()
         inline_source = re.search(r":\s*\d+\s*[-–]\s*\d+|https?://|#L\d+", text, re.I)
         if not text or not claim.citations or inline_source:
             return "missing citation or invalid claim text"
         if any(label not in available for label in claim.citations):
-            return "unknown citation"
+            return "unknown citation ID"
     return None
 
 
@@ -35,7 +35,7 @@ def with_sources(repo: Repo, text: str, chunks: list[Chunk]) -> Answer:
 def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answer:
     if citation_error(chunks, response):
         return NOT_FOUND
-    available = {citation(c): c for c in chunks}
+    available = chunk_map(chunks)
     sources: dict[str, Chunk] = {}
     lines = []
     for claim in response.claims:
@@ -43,7 +43,8 @@ def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answ
         labels = list(dict.fromkeys(claim.citations))
         for label in labels:
             sources[label] = available[label]
-        lines.append(f"{text} [{', '.join(labels)}]")
+        ranges = [citation(available[label]) for label in labels]
+        lines.append(f"{text} [{', '.join(ranges)}]")
     if not lines:
         return NOT_FOUND
     return with_sources(repo, "\n".join(lines), list(sources.values()))

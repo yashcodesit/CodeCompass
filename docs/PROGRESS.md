@@ -448,3 +448,12 @@ Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm
 - `README.md` summarizes the comparison. `docs/BENCHMARKS.md` records timing, retrieval and model outcomes, with a link to the previous workbook.
 - `docs/citation-review.xlsx` contains the paired answers and ranks. Reopened the export, checked the 60 replies and 87 claim and source pairs against the saved results, and tested the score in memory. To review, open Citation review and follow View lines from row 10. All verdicts remain blank.
 - `.venv/Scripts/python.exe -m pytest -q` passed 101 tests. `npm --prefix frontend run build` passed. Manual citation accuracy remains unmeasured.
+
+## 2026-12-28 · Structured replies and citation IDs
+
+- `query/prompt.py` assigns IDs and builds a strict schema for the retrieved chunks. `query/providers/chat.py` sends it to both providers and distinguishes incomplete and truncated output. `query/providers/gemini.py` uses the shared format.
+- `query/llm.py` checks field types and classifies failures without recording raw replies. `query/answer.py` resolves only current IDs to saved paths, line ranges and commit links.
+- `tests/test_llm.py` checks schema requests and private diagnostics. `tests/test_query.py` covers mapping, order and unknown IDs. `tests/test_explore.py` checks the updated reply format in streamed answers.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/BENCHMARKS.md` describe the changes. `docs/citation-review.xlsx` compares 60 answers and leaves 95 verdicts blank.
+- Both live schema probes passed. The live first pass returned 59 cited answers, up from 56. CodeCompass 15 remained search-only after resubmission. The expected method ranked 11th. Manual accuracy remains unmeasured.
+- `.venv/Scripts/python.exe -m pytest -q` passed 114 tests. `npm --prefix frontend run build` passed. To try it, ask about a ready snapshot with an answer key configured. Check the resolved line links in chat. No re-indexing is required.

@@ -4,10 +4,11 @@ import logging
 from collections.abc import Callable
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from core.config import Settings
 from query.providers import gemini, nvidia
+from query.providers.chat import IncompleteResponse, TruncatedResponse
 
 
 class ProvidersUnavailable(RuntimeError):
@@ -15,11 +16,13 @@ class ProvidersUnavailable(RuntimeError):
 
 
 class Claim(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     text: str
     citations: list[str]
 
 
 class Response(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     claims: list[Claim]
 
 
@@ -65,7 +68,7 @@ def generate(settings: Settings, prompt: str, *,
         try:
             raw = call(key, model, prompt, settings.llm_timeout_seconds)
             if not raw or not raw.strip():
-                reason = "empty or incomplete response"
+                reason = "empty response"
             else:
                 response = Response.model_validate_json(raw)
                 if not response.claims:
@@ -84,8 +87,24 @@ def generate(settings: Settings, prompt: str, *,
             reason = f"timed out after {settings.llm_timeout_seconds:g}s"
         except (httpx.HTTPError, OSError):
             reason = "network connection failed"
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            reason = "invalid response format"
+        except TruncatedResponse:
+            reason = "truncated response"
+        except IncompleteResponse:
+            reason = "incomplete response"
+        except ValidationError as error:
+            # Log only a fixed category. Error messages can contain the entire answer.
+            code = error.errors(include_input=False, include_context=False)[0]["type"]
+            reason = {
+                "json_invalid": "invalid answer JSON",
+                "missing": "missing answer field",
+                "extra_forbidden": "unexpected answer field",
+            }.get(code, "incorrect answer field type")
+        except (KeyError, IndexError):
+            reason = "missing provider field"
+        except (TypeError, AttributeError):
+            reason = "incorrect provider field type"
+        except ValueError:
+            reason = "invalid provider JSON"
         # Never include raw provider exceptions, request headers or response bodies.
         failures.append(f"{provider}: {reason}")
         logging.getLogger(__name__).debug("%s: %s", provider, reason)

@@ -1,5 +1,6 @@
 """Verify search, CLI model attribution and common citation checks without network calls."""
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from core.service import ask
 from index.repo_db import RepoDB
 from query.answer import NOT_FOUND, answer, validate_answer
 from query.llm import Claim, Response
-from query.prompt import build_prompt, citation
+from query.prompt import build_prompt, citation, response_format
 from query.search import search
 
 REPO = Repo("abc", "https://github.com/org/project", "a" * 40, "ready", JINA, 1)
@@ -36,7 +37,7 @@ def settings_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.mark.parametrize("fallback", [False, True])
 def test_ask_cli(settings_dir: Path, capsys: pytest.CaptureFixture[str], fallback: bool) -> None:
-    claim = Claim(text="The login function is here.", citations=[LABEL, LABEL])
+    claim = Claim(text="The login function is here.", citations=["C1", "C1"])
     reply = Response(claims=[claim]).model_dump_json()
     with (
         patch("core.service.search", return_value=[SearchResult(CHUNK, 0.8)]),
@@ -51,7 +52,24 @@ def test_ask_cli(settings_dir: Path, capsys: pytest.CaptureFixture[str], fallbac
     assert f"{REPO.url}/blob/{REPO.commit}/src/a%20%231.py#L2-L8" in output
 
 
-@pytest.mark.parametrize("labels", [[], ["fake.py:2-8"], ["src/a #1.py:2-9"], [LABEL, "bad"]])
+def test_ids_follow_prompt_order() -> None:
+    other = Chunk("other.py", 1, 2, "x = 1\ny = 2", "module")
+    prompt = build_prompt("Where?", [other, CHUNK])
+    assert json.loads(prompt)["chunks"][1] == {
+        "id": "C2", "path": CHUNK.path, "source": CHUNK.text,
+    }
+    schema = response_format(prompt)["json_schema"]["schema"]
+    claim = schema["properties"]["claims"]["items"]
+    assert claim["properties"]["citations"]["items"]["enum"] == ["C1", "C2"]
+    response = Response(claims=[Claim(text="Login", citations=["C2", "C1", "C2"])])
+    result = validate_answer(REPO, [other, CHUNK], response)
+    assert result.text == f"Login [{LABEL}, other.py:1-2]"
+    assert result.sources == (CHUNK, other)
+
+
+@pytest.mark.parametrize("labels", [
+    [], ["C2"], [LABEL], ["C1", "C9"], ["fake.py:2-8"], ["src/a #1.py:2-9"], [LABEL, "bad"],
+])
 def test_unverified_sources(labels: list[str]) -> None:
     response = Response(claims=[Claim(text="Guess", citations=labels)])
     assert validate_answer(REPO, [CHUNK], response) == NOT_FOUND
@@ -67,13 +85,13 @@ def test_no_evidence(settings_dir: Path) -> None:
     ([], "no evidence"),
     ([Claim(text="Unknown", citations=["fake.py:1-4"])], "unknown citation"),
     ([Claim(text="Missing", citations=[])], "missing citation"),
-    ([Claim(text="See fake.py:1-4", citations=[LABEL])], "invalid claim text"),
+    ([Claim(text="See fake.py:1-4", citations=["C1"])], "invalid claim text"),
 ])
 def test_invalid_primary_uses_same_evidence(settings_dir: Path, caplog: pytest.LogCaptureFixture,
                                            claims: list[Claim], reason: str) -> None:
     settings = load_settings()
     prompt = build_prompt("Where?", [CHUNK])
-    valid = Response(claims=[Claim(text="Login", citations=[LABEL])])
+    valid = Response(claims=[Claim(text="Login", citations=["C1"])])
     caplog.set_level("DEBUG", logger="query.llm")
     with (
         patch("query.llm.gemini.generate", return_value=Response(claims=claims).model_dump_json()),
@@ -119,15 +137,15 @@ def test_both_invalid_citations_report_error(settings_dir: Path) -> None:
 
 
 def test_embedded_fake_citation() -> None:
-    response = Response(claims=[Claim(text="See fake.py:1-4", citations=[LABEL])])
+    response = Response(claims=[Claim(text="See fake.py:1-4", citations=["C1"])])
     assert validate_answer(REPO, [CHUNK], response) == NOT_FOUND
 
 
 def test_multiple_claims() -> None:
     other = Chunk("app.py", 1, 1, "PORT = 8000", "module")
     response = Response(claims=[
-        Claim(text="Default port: 8000.", citations=[citation(other)]),
-        Claim(text="Login is defined.", citations=[LABEL]),
+        Claim(text="Default port: 8000.", citations=["C2"]),
+        Claim(text="Login is defined.", citations=["C1"]),
     ])
     result = validate_answer(REPO, [CHUNK, other], response)
     assert result.sources == (other, CHUNK)

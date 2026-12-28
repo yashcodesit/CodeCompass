@@ -4,6 +4,39 @@
 
 ## Live benchmark results
 
+On December 28, 2026, the app returned **59 cited answers on the first pass**, three more than in the [previous hybrid run](#earlier-hybrid-run-with-file-and-line-citations). All four questions that previously needed a second submission succeeded on the first pass. One other question still returned only search matches after resubmission.
+
+| Measure | Previous hybrid run | Hybrid with citation IDs and JSON schema |
+| --- | ---: | ---: |
+| Cited answers on first submission | 56/60 | 59/60 |
+| First-pass fallback answers / attempts | 7/11 | 8/9 |
+| First-pass unknown citations across providers | 5 | 0 |
+| First-pass response format errors | 2 | 0 |
+| First-pass Gemini HTTP 503 errors | 6 | 8 |
+| Questions submitted a second time | 4 | 1 |
+| Final answers with citations | 60/60 | 59/60 |
+| Final Gemini / NVIDIA answers | 52 / 8 | 51 / 8 |
+| Claim and source pairs | 87 | 95 |
+| Mean first-pass time | 9.11 s | 6.25 s |
+| Median first-pass time | 8.11 s | 5.44 s |
+| Recall@8 | 55/60 (91.67%) | 55/60 (91.67%) |
+| MRR through rank 30 | 0.7000 | 0.7000 |
+
+| Repository | First-pass cited answers before | First-pass cited answers now | Gemini now | NVIDIA now | New pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CodeCompass | 23/24 | 23/24 | 18 | 5 | 31 |
+| Requests | 11/12 | 12/12 | 11 | 1 | 15 |
+| Flask | 11/12 | 12/12 | 12 | 0 | 24 |
+| Packaging | 11/12 | 12/12 | 10 | 2 | 25 |
+
+**Why one question stayed unanswered.** CodeCompass 15 asks where snapshot history is sorted newest first. The [database method](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/index/repo_db.py) ranked 11th in both runs, outside the eight chunks sent to the models. Both models reported no evidence. On a separate submission Gemini returned HTTP 503 and NVIDIA again found no evidence. The workbook records the search-only response and excludes its eight matches from citation scoring.
+
+**Method.** This run used the changes to the answer pipeline in this revision, based on [7447262](https://github.com/yashcodesit/CodeCompass/commit/74472622ae3560f39b63b12fb47aea7ac72a4693). The same 60 independent FastAPI requests used the same [four indexed commits](#december-27-live-benchmark-with-reranking), 30-line chunks, Jina and BM25 with reranking off. All 60 target ranks matched the earlier run. Indexes were reused. Both runs used Gemini `gemini-3.5-flash-lite` and NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` on the same Windows machine (Core i5-13500H, 15.7 GiB). Times include retrieval and automatic fallback, excluding separate resubmissions. Live provider latency and availability vary, so this comparison cannot isolate the effect of each change.
+
+The [review workbook](citation-review.xlsx) includes all 60 responses and their earlier counterparts. A valid citation ID confirms that the source was available. Human citation accuracy is **not measured**.
+
+## Earlier hybrid run with file and line citations
+
 On December 28, 2026, [CodeCompass a9aa069](https://github.com/yashcodesit/CodeCompass/commit/a9aa06929f147db359dbbc19b265a95acb972507) processed 60 independent questions through FastAPI’s `/ask` route. The app used the [same four saved Python indexes](#december-27-live-benchmark-with-reranking), 30-line chunks, local Jina embeddings and BM25. The current default skips MiniLM reranking. The previous run used MiniLM and protected the best semantic result.
 
 | Measure | December 27 | December 28 |
@@ -32,7 +65,7 @@ Timing covers each in-process API request from retrieval through the response, i
 
 **Retrieval changed most on Requests.** Its MRR rose from 0.7321 to 0.9167. CodeCompass also rose (0.5729 to 0.5966), while Flask fell (0.7847 to 0.7667) and Packaging fell (0.6577 to 0.6236). The one lost top-eight hit was CodeCompass 15, about sorting snapshot history. Its target moved from rank 8 to 11. The other misses were CodeCompass 7 and 11 and Packaging 8 and 12.
 
-The [workbook](citation-review.xlsx) keeps the previous responses alongside the new ones. Human citation accuracy is **not measured**. Model availability and output can vary between submissions, so changes in answer coverage cannot be attributed to reranking alone. This benchmark covers standalone Python questions. It does not evaluate follow-ups, caller lookup or JavaScript and TypeScript splitting.
+The [earlier workbook](https://github.com/yashcodesit/CodeCompass/blob/74472622ae3560f39b63b12fb47aea7ac72a4693/docs/citation-review.xlsx) compares this run with December 27. Human citation accuracy is **not measured**. Model availability and output can vary between submissions, so changes in answer coverage cannot be attributed to reranking alone. This benchmark covers standalone Python questions. It does not evaluate follow-ups, caller lookup or JavaScript and TypeScript splitting.
 
 ## Previous answer review (December 27)
 
@@ -213,7 +246,7 @@ To evaluate a single package, append `--repo psf/requests`, `--repo pallets/flas
 
 **Human citation accuracy is not measured.** A retrieval hit means the expected definition was found. A citation check means the exact range was retrieved. Neither tells us whether the answer interpreted the lines correctly.
 
-Download the [Excel workbook](citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and indexed commit for each question. Columns H–K show the expected function, the previous and current ranks, and any Gemini issue on the final submission. L gives the first submission time in seconds. M–N retain the previous model and answer. O–P show the original reply and time for the second submission when a question needed another attempt. **Citation review** gives each claim and cited range its own row so you can check them separately.
+Download the [Excel workbook](citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and indexed commit for each question. Columns H–K show the expected function, the previous and current ranks, and any Gemini issue on the final submission. L gives the first submission time in seconds. M–N retain the previous model and answer. O–P show the original reply and second submission time when needed. Q gives the previous first-pass time and R lists provider issues on the new first pass. **Citation review** gives each claim and cited range its own row so you can check them separately.
 
 1. Start at row 10 of **Citation review**. Read the claim in D. The earlier Hello-World example in row 9 is excluded from the score.
 2. Select **View lines** in E. Compare the claim with the lines at that commit. In F choose **Yes** if the cited lines support the whole claim, **No** if they do not, or leave it blank while undecided. Use G for notes.

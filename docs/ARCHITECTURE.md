@@ -54,7 +54,7 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. With `RERANK=true`, the top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With the default `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
 3. By default, try `gemini-3.5-flash-lite` first. If unavailable, try `nvidia/nemotron-3.5-super-vl-120b-a12b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. With no keys or `search_only=true` the service skips generation. With default Jina, retrieval stays local. Voyage sends queries to its embedding API if selected.
 4. With reranking enabled, search keeps the best semantic match in the first eight results. If absent, it takes slot eight before the prompt is built. The first seven results stay in order. With reranking off, search preserves fusion order.
-5. Pydantic parses the same claim structure for both providers. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. On failure or abstention the app displays a reason and search matches without a model name. React renders the saved lines as text and keeps the commit links.
+5. Both providers receive the same strict JSON schema with the allowed chunk IDs for this question. Pydantic checks the returned fields and types. The server independently verifies every citation ID. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. On failure or abstention the app displays a reason and search matches without a model name. React renders the saved lines as text and keeps the commit links.
 
 ### Incoming calls
 
@@ -62,7 +62,7 @@ For “What calls login_user?” the service bypasses embeddings and answer mode
 
 Names can collide across classes or files. The lookup skips unparseable files and does not resolve imports, aliases, callbacks or runtime dispatch. Large snapshots may take longer because each lookup scans the snapshot under the shared read lock. For an ambiguous follow-up, name the function or use **Find callers** inside a preview.
 
-For diagnostics, enable DEBUG on `query.search` and `query.llm` only. Search lists the dense, keyword, fused and reranked positions of the chunks in final prompt order. A missing position means that chunk was absent from the list. The router logs the provider and a short failure reason. Neither logger includes keys, prompts, model output or source text.
+For diagnostics, enable DEBUG on `query.search` and `query.llm` only. Search lists the dense, keyword, fused and reranked positions of the chunks in final prompt order. A missing position means that chunk was absent from the list. The router logs the provider and a fixed failure category. Diagnostics distinguish malformed provider JSON, missing or mistyped fields, truncated output, malformed answer JSON, unexpected fields, unknown citation IDs and empty answers. Neither logger includes keys, prompts, model output or source text.
 
 ## Retrieval evaluation
 
@@ -115,12 +115,12 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `tests/test_hybrid.py` | Tests keyword indexing, old snapshots, fusion, reranking and the off switch. |
 | `query/calls.py` | Recognizes follow-ups and finds direct callers from saved source. |
 | `tests/test_explore.py` | Checks frontend language splitting, call edges, follow-up context, previews, progress and outages. |
-| `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
-| `query/answer.py` | Checks citation ranges and builds GitHub links for either model. |
+| `query/prompt.py` | Assigns chunk IDs, builds the shared JSON schema and separates instructions from untrusted evidence. |
+| `query/answer.py` | Checks chunk IDs and builds file ranges and GitHub links for either model. |
 | `tests/test_query.py` | Checks search, CLI model names, errors and citation validation offline. |
 | `query/llm.py` | Tries each configured model once and returns structured claims and the selected model. |
 | `query/providers/chat.py` | Sends one authenticated HTTP request with redirects and retries disabled. |
-| `query/providers/gemini.py` | Calls the Gemini OpenAI-compatible endpoint in JSON mode. |
+| `query/providers/gemini.py` | Calls the Gemini OpenAI-compatible endpoint through the shared transport. |
 | `query/providers/nvidia.py` | Calls NVIDIA chat completions with Nemotron reasoning disabled. |
 | `tests/test_llm.py` | Simulates provider failures and checks call order, timeouts, credentials and no retries. |
 | `index/embedder.py` | Prepares identifiers and provides Jina or Voyage dense embeddings and FastEmbed BM25. |
@@ -285,7 +285,9 @@ With reranking enabled, the app keeps the strongest semantic match in the prompt
 
 ### Citations
 
-Each claim needs at least one exact `path:start-end` label from the retrieved chunks. The validator rejects an answer if a claim is empty, lacks citations, includes an inline URL or line range, or cites an unknown label. It builds links itself using the recorded commit and URL-encoded path, then removes duplicate sources. React renders the answer as text.
+Each question gets a fresh mapping from `C1` through at most `C8` in retrieval order. The model sees the ID, file path and source text. The shared `json_schema` response format requires each claim to include text and at least one ID from that mapping. An empty claim list means the model found no evidence.
+
+Python also checks each ID locally. It rejects empty claims, inline URLs, embedded line ranges and IDs outside the current evidence. It replaces valid IDs with `path:start-end` labels and builds GitHub links from the stored commit and URL-encoded path. Duplicate sources appear once. A valid ID can still refer to irrelevant evidence, so citation support requires review.
 
 These checks establish that the cited range was retrieved. Only a reader can decide whether those lines support the claim in the [manual review](BENCHMARKS.md#manual-citation-review).
 
