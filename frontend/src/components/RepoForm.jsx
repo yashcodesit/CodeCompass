@@ -31,7 +31,7 @@ export default function RepoForm({ onStart, onClose, initial = '' }) {
       value={url} onChange={event => { setUrl(event.target.value); setError('') }} disabled={busy} />
     {error && <p className="error" role="alert">{error}</p>}
     <button className="primary" disabled={busy || !url.trim()}>
-      {busy ? <><LoaderCircle className="spin" /> Starting…</> : <>Index repository <ArrowRight /></>}
+      {busy ? <><LoaderCircle className="spin" /> Starting…</> : <>{error ? 'Retry indexing' : 'Index repository'} <ArrowRight /></>}
     </button>
   </form>
 }

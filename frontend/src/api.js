@@ -26,6 +26,11 @@ async function request(path, body, progress) {
           progress(event.stage)
         }
       }
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof TypeError) {
+        throw new Error('The answer stream was interrupted. Check the API and retry.')
+      }
+      throw error
     } finally {
       await reader.cancel().catch(() => {})
     }

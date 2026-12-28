@@ -77,7 +77,9 @@ $repoId = Read-Host "Paste the full repository ID printed above"
 
 ## Explore the code
 
-- Expand a source to read numbered lines in chat. **GitHub** opens the same range at the indexed commit.
+- After indexing, pick an example such as “Where is authentication handled?” or type your own question.
+- Click a source under a claim to see highlighted lines beside the chat, or in a full-screen preview on phones. **Wrap** toggles long lines. **GitHub** opens the same range at the indexed commit.
+- **Copy answer** includes the source links. If a request fails, **Retry** resubmits the original question with its context.
 - Check **Search only** or add `--search-only` to `cli.py ask` to skip both answer models. If both fail, the app shows matches automatically.
 - Ask “What does login_user do?” then “Where is that function called?” Or click **Find callers** inside a function preview. Caller lookup matches names across files and can miss aliases or mix up unrelated methods.
 - Chat shows search and writing progress. **New chat** clears the previous turn.

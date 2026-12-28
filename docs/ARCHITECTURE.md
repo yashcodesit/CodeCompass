@@ -28,10 +28,10 @@ React calls FastAPI through `frontend/src/api.js`. Vite forwards `/api` to Uvico
 | `GET /api/repos` | Load existing SQLite snapshots, including CLI indexes. |
 | `POST /api/repos` | Check the URL, save a queued snapshot and return HTTP 202 with its ID. A background task starts indexing. |
 | `GET /api/repos/{id}` | Read the stage and chunk count while the job runs. |
-| `POST /api/repos/{id}/ask` | Require a ready snapshot and return answer text, model name and verified links. Set `preview` to include source text and available function names. |
+| `POST /api/repos/{id}/ask` | Require a ready snapshot and return answer text, model name and verified links. Set `preview` to include source text, available function names and each claim’s zero-based indices into `sources`. A provider failure or abstention with matches sets `retryable`. |
 | `POST /api/repos/{id}/ask/stream` | Send newline-delimited JSON with `searching`, then `writing` when generating, then a final reply or safe error. |
 
-The UI polls pending jobs every 1.5 seconds. The stages are queued, cloning, indexing, keywords and ready. A failed job can be retried as a new snapshot. The browser remembers the selected ID locally. Chat history lasts until a reload or a new chat. Each question uses its own retrieved evidence.
+The UI polls pending jobs every 1.5 seconds. The stages are queued, cloning, indexing, keywords and ready. A failed job can be retried as a new snapshot. The browser remembers the selected ID locally. Retrying a failed question replaces the last reply using its original search mode and context. Each click starts a new submission. The code panel switches to a modal at widths of 1050 pixels or less. Chat history lasts until a reload or a new chat. Each question uses its own retrieved evidence.
 
 Run one local Uvicorn worker. New snapshots get their own Qdrant directory under `DATA_DIR/snapshots/<id>`. The indexer closes the store before marking it ready. Older snapshots still use `DATA_DIR/qdrant`. Searches serialize local database reads, but do not hold the read lock while embedding, reranking or generating an answer. Avoid simultaneous CLI operations against the same data directory. Background tasks run in memory. If the server stops during indexing, submit the URL again to start a new job. This app has no user accounts and should stay on loopback.
 
@@ -104,7 +104,8 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `frontend/src/components/RepoForm.jsx` | Accepts a public GitHub URL and starts indexing. |
 | `frontend/src/components/IndexStatus.jsx` | Shows indexing stages, processed chunks and a retry option after failure. |
 | `frontend/src/components/ChatWindow.jsx` | Handles questions, loading states, plain-text replies and model names. |
-| `frontend/src/components/SourceList.jsx` | Links cited file ranges to the stored GitHub commit. |
+| `frontend/src/components/SourceList.jsx` | Groups verified sources under each claim, copies answers with links and offers retry. |
+| `frontend/src/components/CodePreview.jsx` | Displays the selected range with numbered lines, wrapping, GitHub and caller lookup. |
 | `frontend/src/styles.css` | Styles the desktop workspace and collapsible mobile menu. |
 | `tests/test_api.py` | Exercises background jobs, input validation, errors and public answer fields. |
 | `cli.py` | Runs index and ask commands and prints snapshot details or cited answers. |

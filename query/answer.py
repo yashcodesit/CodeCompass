@@ -5,7 +5,7 @@ from dataclasses import replace
 from urllib.parse import quote
 
 from core.config import Settings
-from core.models import Answer, Chunk, Repo
+from core.models import Answer, Chunk, CitedClaim, Repo
 from query.llm import Response, generate
 from query.prompt import chunk_map, citation
 
@@ -36,18 +36,21 @@ def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answ
     if citation_error(chunks, response):
         return NOT_FOUND
     available = chunk_map(chunks)
-    sources: dict[str, Chunk] = {}
+    indices: dict[str, int] = {}
+    claims = []
     lines = []
     for claim in response.claims:
         text = claim.text.strip()
         labels = list(dict.fromkeys(claim.citations))
         for label in labels:
-            sources[label] = available[label]
+            indices.setdefault(label, len(indices))
+        claims.append(CitedClaim(text, tuple(indices[label] for label in labels)))
         ranges = [citation(available[label]) for label in labels]
         lines.append(f"{text} [{', '.join(ranges)}]")
     if not lines:
         return NOT_FOUND
-    return with_sources(repo, "\n".join(lines), list(sources.values()))
+    result = with_sources(repo, "\n".join(lines), [available[key] for key in indices])
+    return replace(result, claims=tuple(claims))
 
 
 def answer(settings: Settings, repo: Repo, chunks: list[Chunk], prompt: str) -> Answer:

@@ -31,8 +31,16 @@ class SearchResult:
 
 
 @dataclass(frozen=True)
+class CitedClaim:
+    text: str
+    source_indices: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class Answer:
     text: str
     sources: tuple[Chunk, ...]
     links: tuple[str, ...]
     model: str = ""
+    claims: tuple[CitedClaim, ...] = ()
+    retryable: bool = False

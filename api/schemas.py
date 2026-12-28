@@ -37,7 +37,14 @@ class Source(BaseModel):
     url: str
 
 
+class ClaimView(BaseModel):
+    text: str
+    source_indices: list[int]
+
+
 class Reply(BaseModel):
+    claims: list[ClaimView] | None = None
+    retryable: bool | None = None
     text: str
     model: str
     sources: list[Source]

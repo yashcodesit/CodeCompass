@@ -59,7 +59,8 @@ header > svg { color: var(--muted); }
 .repo-name { font-weight: 600; }
 .commit { font: 12px Consolas, monospace; background: #f5f5f9; padding: 4px 8px; border-radius: 6px; color: #65637a; gap: 5px; }
 .state { margin-left: auto; font-size: 12px; font-weight: 500; text-transform: capitalize; color: #615e75; gap: 7px; }
-.chat:not([hidden]) { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.chat:not([hidden]) { flex: 1; display: flex; min-height: 0; }
+.conversation { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
 .welcome { text-align: center; margin: auto; padding: 26px 20px 36px; }
 .welcome img { width: 186px; display: block; margin: 0 auto 18px; }
@@ -70,7 +71,7 @@ h1 { font-size: clamp(27px, 3vw, 36px); line-height: 1.2; letter-spacing: -1.4px
   border: 1px solid var(--line); border-radius: 12px; padding: 13px 16px;
   font-size: 14px; font-weight: 500; box-shadow: 0 2px 4px #25125605;
 }
-.prompts button:hover, .sources a:hover { border-color: #bdb1ff; background: #faf9ff; }
+.prompts button:hover, .sources button:hover { border-color: #bdb1ff; background: #faf9ff; }
 .prompts svg:first-child, .thinking svg, .byline svg, .progress svg { color: var(--ink); }
 .prompts svg:last-child { margin-left: auto; color: #908ca6; width: 16px; }
 .bottom, .thread { width: min(760px, 100% - 48px); margin: 0 auto; }
@@ -91,23 +92,47 @@ textarea::placeholder { color: #858197; }
 .byline { margin-bottom: 12px; font-weight: 650; flex-wrap: wrap; }
 .byline svg { width: 23px; height: 23px; }
 .byline small { overflow-wrap: anywhere; }
-.sources { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; }
-.sources strong { width: 100%; }
-.source { width: 100%; position: relative; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
-.source summary { padding: 13px 98px 13px 12px; cursor: pointer; overflow-wrap: anywhere; }
-.source summary:hover, .source details[open] summary { background: #f6f5ff; }
-.source a { position: absolute; right: 5px; top: 4px; background: white; }
-.source .callers { font-size: 13px; color: var(--ink); padding: 10px 12px; overflow-wrap: anywhere; }
-.source .callers:hover { text-decoration: underline; }
-.source pre { margin: 0; padding: 14px 16px 14px 0; background: #191a2f; color: #eef1ff;
-  max-height: 320px; overflow: auto; font: 13px/1.65 Consolas, monospace; tab-size: 4; }
-.source pre b { display: inline-block; min-width: 5ch; text-align: right; padding-right: 16px;
-  color: #a4a7c2; font-weight: normal; user-select: none; }
+.claim + .claim { margin-top: 20px; }
+.sources, .answer-actions, .preview-title, .preview-tools {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+}
+.sources { flex-wrap: wrap; margin-top: 9px; }
+.sources button { border: 1px solid var(--line); padding: 8px 10px; border-radius: 9px;
+  max-width: 100%; gap: 7px; color: #4d4097; background: #fbfaff; }
+.sources button span { overflow-wrap: anywhere; }
+.sources button b { font: 12px Consolas, monospace; color: #736a90; flex: none; }
+.sources button[aria-pressed=true] { background: #efebff; border-color: #8e79ef; }
+.sources svg, .answer-actions svg, .preview-tools svg { width: 15px; height: 15px; }
+.answer-actions { margin-top: 12px; color: var(--muted); }
+.answer-actions button, .preview-tools button, .preview-tools a { padding: 7px; border-radius: 6px; gap: 5px; }
+.answer-actions button:hover, .preview-tools button:hover, .preview-tools a:hover,
+.preview-tools button[aria-pressed=true], .icon:hover { background: #f3f0ff; color: var(--ink); }
+.ask-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ask-error button { flex: none; padding: 8px 10px; font-weight: 600; }
+dialog.preview[open] { display: flex; flex-direction: column; position: static; margin: 0;
+  border-radius: 0; border-left: 1px solid var(--line); width: 46%; height: 100%; min-width: 0; }
+.preview-title { padding: 16px 18px 0; font-size: 15px; font-weight: 650; color: var(--ink); }
+.preview-title button { margin-left: auto; color: #423e55; }
+.preview-path { padding: 13px 18px 0; overflow-wrap: anywhere; font: 14px/1.5 Consolas, monospace; }
+.preview-tools { padding: 10px 12px 14px 18px; color: var(--muted); flex-wrap: wrap; }
+.preview-tools span { margin-right: auto; }
+.preview pre { flex: 1; overflow: auto; margin: 0; padding: 18px 0;
+  background: #17192a; font: 13px/1.75 Consolas, monospace; tab-size: 4; }
+.preview code { display: block; width: max-content; min-width: 100%; font: inherit; }
+.preview mark { display: flex; background: #292849; color: #f3f2ff; border-left: 3px solid #a794ff; }
+.preview mark b { color: #b8b7dc; min-width: 6ch; text-align: right; padding-right: 1.5ch;
+  margin-right: 1.5ch; background: #232340; font-weight: normal; user-select: none; }
+.preview mark span { padding-right: 12px; }
+.preview .wrapped code { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.callers { color: var(--ink); padding: 16px 18px; font-size: 14px; overflow-wrap: anywhere; }
+.callers:hover { text-decoration: underline; }
+@media (max-width: 1050px) {
+  dialog.preview[open] { position: fixed; margin: auto; width: min(100%, 680px); max-width: 100%;
+    height: 100dvh; max-height: 100dvh; border: none; }
+}
 .search-mode { display: flex; align-items: center; gap: 6px; width: fit-content;
   font-size: 13px; margin-bottom: 8px; cursor: pointer; }
 .search-mode input { accent-color: #6049cf; width: 15px; height: 15px; }
-.sources a { border-radius: 8px; border: 1px solid var(--line); padding: 8px 10px; color: var(--ink); overflow-wrap: anywhere; gap: 6px; }
-.sources svg { width: 15px; }
 .clear { align-self: end; font-size: 13px; color: var(--ink); }
 .center, dialog { margin: auto; width: min(440px, 92%); }
 .center { overflow-y: auto; }
@@ -137,6 +162,11 @@ h2 { margin: 16px 0 8px; letter-spacing: -.65px; }
 }
 @media (max-width: 800px) {
   .mobile { display: flex; }
+  .welcome { width: 100%; }
+  .sources button, .answer-actions button, .preview-tools button, .preview-tools a { min-height: 40px; }
+  .preview-title button { padding: 11px; }
+  .state { flex: none; }
+  .chat .bottom { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .brand button { margin-left: auto; }
   aside { display: none; }
   aside.open { display: flex; position: fixed; inset: 0 auto 0 0; z-index: 3; }
@@ -145,10 +175,10 @@ h2 { margin: 16px 0 8px; letter-spacing: -.65px; }
   .commit, header > svg { display: none; }
   .bottom, .thread { width: calc(100% - 32px); }
   .welcome p { font-size: 14px; }
-  .welcome img { width: 145px; }
+  .welcome img { width: min(145px, 18vh); }
   .repo-form, .progress { padding: 24px; }
   .bottom > small { font-size: 11px; }
-  .prompts button { font-size: 13px; }
+  .prompts button { font-size: 13px; padding: 11px 12px; }
   .composer { padding: 10px 12px; }
   textarea { font-size: 16px; }
 }

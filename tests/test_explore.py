@@ -94,6 +94,11 @@ def test_events(client, mode):
     assert first.call_count == second.call_count == int(mode != "search")
     reply = events[-1]["reply"]
     assert bool(reply["model"]) == (mode == "answer")
+    assert reply.get("retryable", False) == (mode == "outage")
+    if mode == "answer":
+        assert reply["claims"] == [{"text": "True", "source_indices": [0]}]
+    else:
+        assert "claims" not in reply
     assert reply["sources"][0]["text"] == SOURCE.text
     assert reply["sources"][0]["symbol"] == "login_user"
 

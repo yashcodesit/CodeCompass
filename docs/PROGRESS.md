@@ -457,3 +457,11 @@ Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm
 - `README.md`, `docs/ARCHITECTURE.md` and `docs/BENCHMARKS.md` describe the changes. `docs/citation-review.xlsx` compares 60 answers and leaves 95 verdicts blank.
 - Both live schema probes passed. The live first pass returned 59 cited answers, up from 56. CodeCompass 15 remained search-only after resubmission. The expected method ranked 11th. Manual accuracy remains unmeasured.
 - `.venv/Scripts/python.exe -m pytest -q` passed 114 tests. `npm --prefix frontend run build` passed. To try it, ask about a ready snapshot with an answer key configured. Check the resolved line links in chat. No re-indexing is required.
+
+## 2026-12-28 · Chat and source previews
+
+- `core/models.py` and `query/answer.py` keep the verified source positions for each claim. `core/service.py` flags failed or unsupported answers with search matches for retry. `api/routes.py` and `api/schemas.py` expose these details with previews and keep the original default JSON shape.
+- In `frontend/src`, `App.jsx` retries repository loading in place and `api.js` reports interrupted streams. Under `components`, `RepoForm.jsx` labels indexing retries, `ChatWindow.jsx` offers four examples and retries the original request, `SourceList.jsx` renders claims and copies answers with links, and `CodePreview.jsx` opens the highlighted range. `styles.css` adapts the panel and controls for narrow screens.
+- `README.md` and `docs/ARCHITECTURE.md` describe the UI and preview fields. `tests/test_query.py` checks claim ordering and deduplication. `tests/test_explore.py` checks the stream metadata.
+- `.venv/Scripts/python.exe -m pytest -q` passed 114 tests and `npm --prefix frontend run build` passed. Headless Chrome exercised the built UI and FastAPI at 1360, 390 and 320 pixels with saved code and simulated retrieval and model replies. Checked repository retry, sidebar, prompts, waiting stages, copy, source switching, wrapping, dismissal, request retries, search mode and caller requests. Also resized to 880 pixels with a preview open. Physical devices and live LLMs were not tested in this UI check.
+- To try it, restart the API and frontend, choose an indexed snapshot, ask a question and click a file under a claim. On a phone, close the preview to return to chat.

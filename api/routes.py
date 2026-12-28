@@ -5,7 +5,7 @@ import json
 from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from api.schemas import IndexRequest, Question, Reply, Snapshot, Source
+from api.schemas import ClaimView, IndexRequest, Question, Reply, Snapshot, Source
 from core import service
 from core.models import Answer
 
@@ -78,6 +78,9 @@ def reply(answer: Answer, preview: bool) -> Reply:
     return Reply(
         text=answer.text,
         model=answer.model,
+        claims=[ClaimView(text=c.text, source_indices=list(c.source_indices))
+                for c in answer.claims] if preview and answer.claims else None,
+        retryable=True if preview and answer.retryable else None,
         sources=[
             Source(path=c.path, start_line=c.start_line, end_line=c.end_line, url=url,
                    text=c.text if preview else None, symbol=c.function_name if preview else None)

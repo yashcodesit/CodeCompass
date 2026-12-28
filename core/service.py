@@ -139,9 +139,11 @@ def ask_events(repo_id: str, question: str, *, search_only: bool = False,
     try:
         result = answer(settings, repo, chunks, build_prompt(question, chunks))
     except ProvidersUnavailable:
-        yield with_sources(repo, "Answer providers failed. Showing search results.", chunks)
+        matches = with_sources(repo, "Answer providers failed. Showing search results.", chunks)
+        yield replace(matches, retryable=True)
         return
     if not result.sources:
-        yield with_sources(repo, "No supported answer found. Showing search results.", chunks)
+        matches = with_sources(repo, "No supported answer found. Showing search results.", chunks)
+        yield replace(matches, retryable=True)
         return
     yield result

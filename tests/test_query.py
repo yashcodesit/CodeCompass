@@ -65,6 +65,7 @@ def test_ids_follow_prompt_order() -> None:
     result = validate_answer(REPO, [other, CHUNK], response)
     assert result.text == f"Login [{LABEL}, other.py:1-2]"
     assert result.sources == (CHUNK, other)
+    assert result.claims[0].source_indices == (0, 1)
 
 
 @pytest.mark.parametrize("labels", [
@@ -149,6 +150,9 @@ def test_multiple_claims() -> None:
     ])
     result = validate_answer(REPO, [CHUNK, other], response)
     assert result.sources == (other, CHUNK)
+    assert [(c.text, c.source_indices) for c in result.claims] == [
+        ("Default port: 8000.", (0,)), ("Login is defined.", (1,)),
+    ]
     assert result.links[0].endswith("/app.py#L1-L1")
     response.claims.append(Claim(text="Guess", citations=["fake:1-2"]))
     assert validate_answer(REPO, [CHUNK, other], response) == NOT_FOUND

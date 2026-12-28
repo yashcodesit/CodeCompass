@@ -18,9 +18,20 @@ export default function App() {
   const dialog = useRef(null)
   const active = repos?.find(r => r.id === selected) || repos?.[0]
 
+  const [refresh, setRefresh] = useState(0)
+
   useEffect(() => {
-    listRepos().then(setRepos).catch(err => setError(err.message))
-  }, [])
+    let stopped = false
+    listRepos().then(items => {
+      if (!stopped) {
+        setError('')
+        setRepos(items)
+      }
+    }).catch(err => {
+      if (!stopped) setError(err.message)
+    })
+    return () => { stopped = true }
+  }, [refresh])
 
   useEffect(() => {
     if (!repos?.some(pending)) return
@@ -93,7 +104,7 @@ export default function App() {
           <span className="state"><i className={active.status} />{active.status === 'ready' ? 'Indexed' : active.status}</span>
         </> : <b>CodeCompass</b>}
       </header>
-      {error && <div className="banner" role="alert">{error} <button onClick={() => location.reload()}>Reload</button></div>}
+      {error && <div className="banner" role="alert">{error} <button onClick={() => { setError(''); setRefresh(value => value + 1) }}>Retry</button></div>}
       {!repos && !error && <LoaderCircle className="center spin" aria-label="Loading repositories" />}
       {repos?.length === 0 && <div className="center"><RepoForm onStart={started} /></div>}
       {active && active.status !== 'ready' && <div className="center">
