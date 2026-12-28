@@ -86,7 +86,9 @@ Existing snapshots still work. Index again only if you want the new JS and TS ch
 
 ## Results
 
-On 60 benchmark questions, hybrid search found **55/60** target definitions in the first eight results. Optional reranking found **56/60** but reduced mean reciprocal rank. In the earlier reranked live run, the AI review rated **47 answers full, 11 partial and 2 incorrect**. Human review is still open.
+On December 28, 2026, the app returned **56 cited answers on the first pass** and **60/60 after four resubmissions**. The previous run needed one resubmission. Median first-pass response time was **8.11 seconds**.
+
+With reranking off, mean reciprocal rank rose from **0.6641 to 0.7000**. The expected definition appeared in the top eight for **55/60** questions, down from 56. Human citation accuracy is **not measured**. The [review workbook](docs/citation-review.xlsx) has 87 claim and source pairs with blank verdicts.
 
 [Results and reproduction steps](docs/BENCHMARKS.md) · [Settings and design](docs/ARCHITECTURE.md) · [Test history](docs/PROGRESS.md)
 

@@ -441,3 +441,10 @@ Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm
 - `tests/test_query.py` checks keyless search. `tests/test_explore.py` covers syntax splitting, stored call sites, context, fallback and streaming. `README.md` and `docs/ARCHITECTURE.md` describe usage and limits.
 - `.venv/Scripts/python.exe -m pytest -q` passed 101 tests. `npm --prefix frontend run build` passed. Headless Chrome at 1280 and 390 pixels with simulated API responses checked escaped previews, search mode, context reset and the caller button. No live benchmark rerun.
 - To try it, install the updated requirements and restart the API and UI using the README. Select Search only, ask about a function, expand a match and click Find callers. Direct name matching cannot distinguish unrelated methods or trace aliases. A stored graph could reduce repeated scans.
+
+## 2026-12-28 · Live benchmark at a9aa069
+
+- Replayed the 60 independent questions against the four saved Python snapshots with reranking off. The first pass produced 56 cited answers. Each remaining question received one new submission and all four returned citations.
+- `README.md` summarizes the comparison. `docs/BENCHMARKS.md` records timing, retrieval and model outcomes, with a link to the previous workbook.
+- `docs/citation-review.xlsx` contains the paired answers and ranks. Reopened the export, checked the 60 replies and 87 claim and source pairs against the saved results, and tested the score in memory. To review, open Citation review and follow View lines from row 10. All verdicts remain blank.
+- `.venv/Scripts/python.exe -m pytest -q` passed 101 tests. `npm --prefix frontend run build` passed. Manual citation accuracy remains unmeasured.

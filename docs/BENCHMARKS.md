@@ -2,7 +2,39 @@
 
 [Quick start](../README.md) · [Live answers](#live-benchmark-results) · [Reproduce retrieval](#repeat-the-checks) · [Review workbook](citation-review.xlsx)
 
-## Answer quality
+## Live benchmark results
+
+On December 28, 2026, [CodeCompass a9aa069](https://github.com/yashcodesit/CodeCompass/commit/a9aa06929f147db359dbbc19b265a95acb972507) processed 60 independent questions through FastAPI’s `/ask` route. The app used the [same four saved Python indexes](#december-27-live-benchmark-with-reranking), 30-line chunks, local Jina embeddings and BM25. The current default skips MiniLM reranking. The previous run used MiniLM and protected the best semantic result.
+
+| Measure | December 27 | December 28 |
+| --- | ---: | ---: |
+| Expected definition in top eight | 56/60 (93.33%) | 55/60 (91.67%) |
+| Mean reciprocal rank through 30 | 0.6641 | 0.7000 |
+| Cited answers on first submission | 59/60 | 56/60 |
+| Questions submitted a second time | 1 | 4 |
+| Final answers with citations | 60/60 | 60/60 |
+| Final Gemini / NVIDIA answers | 55 / 5 | 52 / 8 |
+| Claim and source pairs | 89 | 87 |
+| First submission time, mean / median | Not measured | 9.11 s / 8.11 s |
+
+The first pass yielded 49 Gemini answers, seven NVIDIA answers and four search-only replies. CodeCompass 11 failed citation validation on Gemini and response parsing on NVIDIA. Gemini returned HTTP 503 on Requests 9, Flask 4 and Packaging 2. NVIDIA returned an invalid response on Requests 9 and unknown citations on the other two. Each model had at most one attempt per submission.
+
+Each of the four search-only questions received one separate resubmission. Gemini answered three and NVIDIA answered Flask 4. Across all 60 final answers, 41 cited the same set of source ranges as before. One range can support several claims, so the workbook lists 87 pairs across 81 cited ranges counted per answer.
+
+| Repository | Final cited answers | Gemini | NVIDIA | Pairs |
+| --- | ---: | ---: | ---: | ---: |
+| CodeCompass | 24/24 | 20 | 4 | 30 |
+| Requests | 12/12 | 12 | 0 | 15 |
+| Flask | 12/12 | 9 | 3 | 25 |
+| Packaging | 12/12 | 11 | 1 | 17 |
+
+Timing covers each in-process API request from retrieval through the response, including any automatic fallback. It excludes separate resubmissions and browser time. The Windows machine reported an Intel Core i5-13500H and 15.7 GiB of memory. The run reused the indexes, so indexing time was not measured.
+
+**Retrieval changed most on Requests.** Its MRR rose from 0.7321 to 0.9167. CodeCompass also rose (0.5729 to 0.5966), while Flask fell (0.7847 to 0.7667) and Packaging fell (0.6577 to 0.6236). The one lost top-eight hit was CodeCompass 15, about sorting snapshot history. Its target moved from rank 8 to 11. The other misses were CodeCompass 7 and 11 and Packaging 8 and 12.
+
+The [workbook](citation-review.xlsx) keeps the previous responses alongside the new ones. Human citation accuracy is **not measured**. Model availability and output can vary between submissions, so changes in answer coverage cannot be attributed to reranking alone. This benchmark covers standalone Python questions. It does not evaluate follow-ups, caller lookup or JavaScript and TypeScript splitting.
+
+## Previous answer review (December 27)
 
 I compared the original model responses with the source ranges at the indexed commits. This is an **AI review** of the reranking-enabled run. The workbook's human verdicts remain blank. Human citation accuracy is **not measured**.
 
@@ -18,7 +50,7 @@ I compared the original model responses with the source ranges at the indexed co
 
 **Citation support.** Each of the 89 pairs earned Yes only if its single range supported the entire claim. For instance, the upload answer cites the method definition, an import and the encoder call separately. The three ranges together explain the answer, but each alone is incomplete. Long answers contribute more pairs. The earlier Hello-World demonstration is excluded.
 
-The workbook has AI judgments and reasons in **Citation review J–K** and answer ratings in **Full answers L–M**. The human score uses only column F. These judgments are subjective and can be checked against the linked lines.
+The [archived workbook](https://github.com/yashcodesit/CodeCompass/blob/a9aa06929f147db359dbbc19b265a95acb972507/docs/citation-review.xlsx) retains those AI judgments. They apply only to the December 27 answers.
 
 ## Choosing the default
 
@@ -38,13 +70,13 @@ Hybrid alone put the target nearer the top on average. Enabling reranking recove
 
 The runs below took place on **December 27, 2026**, local time. The test machine reported Windows 11, an Intel Core i5-13500H with 12 cores and 16 logical processors, and 15.7 GiB of physical memory. These hardware details were read during the timing run on the same machine. The earlier retrieval runs did not record separate hardware logs. The public evaluation used six Jina CPU threads. The single-project evaluation used two.
 
-The original CodeCompass self-benchmark used [`2b8fe80`](https://github.com/yashcodesit/CodeCompass/commit/2b8fe806a5c2f26cecb3beba363d974f13426982). The public retrieval benchmark and Hello-World timing run used [`5ca2694`](https://github.com/yashcodesit/CodeCompass/commit/5ca26940e78d47ebbbe0b374270ecf13f26df981). The updated live benchmark, Python tests and frontend build used [`132a585`](https://github.com/yashcodesit/CodeCompass/commit/132a585c9649c64978b9b5b4e5c2e1269d2c01a7).
+The original CodeCompass self-benchmark used [`2b8fe80`](https://github.com/yashcodesit/CodeCompass/commit/2b8fe806a5c2f26cecb3beba363d974f13426982). The public retrieval benchmark and Hello-World timing run used [`5ca2694`](https://github.com/yashcodesit/CodeCompass/commit/5ca26940e78d47ebbbe0b374270ecf13f26df981). The December 27 live benchmark, Python tests and frontend build used [`132a585`](https://github.com/yashcodesit/CodeCompass/commit/132a585c9649c64978b9b5b4e5c2e1269d2c01a7).
 
-### Live benchmark results
+### December 27 live benchmark with reranking
 
 **All 60 final responses included citations.** The first pass produced 59 cited answers. On CodeCompass question 11, Gemini cited an unknown range and NVIDIA returned an invalid response format. A separate submission succeeded with Gemini. Each model was tried at most once per submission. The [previous run](https://github.com/yashcodesit/CodeCompass/tree/0f094183f53ebdf954c36834a36988eb3581ba19) had 58 cited responses after one resubmission.
 
-**Human citation accuracy is not measured.** The [Excel workbook](citation-review.xlsx) contains all final responses and 89 claim and source pairs with blank human verdicts. Four questions received citations even though the expected function was outside the first eight results. Review the lines to judge whether they support each claim.
+**Human citation accuracy is not measured.** The [archived workbook](https://github.com/yashcodesit/CodeCompass/blob/a9aa06929f147db359dbbc19b265a95acb972507/docs/citation-review.xlsx) contains all final responses and 89 claim and source pairs with blank human verdicts. Four questions received citations even though the expected function was outside the first eight results. Review the lines to judge whether they support each claim.
 
 | Indexed revision | Questions | Cited responses | Gemini | NVIDIA fallback | Claim and source pairs |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -181,7 +213,7 @@ To evaluate a single package, append `--repo psf/requests`, `--repo pallets/flas
 
 **Human citation accuracy is not measured.** A retrieval hit means the expected definition was found. A citation check means the exact range was retrieved. Neither tells us whether the answer interpreted the lines correctly.
 
-Download the [Excel workbook](citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and indexed commit for each question. Columns H–K show the expected function, its ranks before and after protecting the best semantic hit, and why the fallback answered. **Citation review** gives each claim and cited range its own row so you can check them separately.
+Download the [Excel workbook](citation-review.xlsx) and save a personal copy. **Full answers** shows the exact app response, model, source count and indexed commit for each question. Columns H–K show the expected function, the previous and current ranks, and any Gemini issue on the final submission. L gives the first submission time in seconds. M–N retain the previous model and answer. O–P show the original reply and time for the second submission when a question needed another attempt. **Citation review** gives each claim and cited range its own row so you can check them separately.
 
 1. Start at row 10 of **Citation review**. Read the claim in D. The earlier Hello-World example in row 9 is excluded from the score.
 2. Select **View lines** in E. Compare the claim with the lines at that commit. In F choose **Yes** if the cited lines support the whole claim, **No** if they do not, or leave it blank while undecided. Use G for notes.
