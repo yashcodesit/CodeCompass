@@ -1,5 +1,6 @@
 """Store indexed chunks in local Qdrant and return ranked matches to the service."""
 
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
 
@@ -46,6 +47,18 @@ class VectorStore:
         for name in (self.keywords, self.collection):
             if self.client.collection_exists(name):
                 self.client.delete_collection(name)
+
+    def iter_chunks(self) -> Iterator[Chunk]:
+        """Read in numeric insertion order, keeping each file together."""
+        offset = None
+        while True:
+            records, offset = self.client.scroll(
+                self.collection, offset=offset, limit=128, with_payload=True, with_vectors=False
+            )
+            for record in records:
+                yield Chunk(**record.payload)
+            if offset is None:
+                break
 
     def ensure_keywords(self) -> None:
         # Snapshots are immutable. An incomplete build can resume by upserting the same IDs.

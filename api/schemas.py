@@ -12,6 +12,10 @@ class IndexRequest(Request):
 
 
 class Question(Request):
+    preview: bool = False
+    search_only: bool = False
+    previous: str = Field(default="", max_length=1000)
+    symbol: str = Field(default="", max_length=128)
     question: str = Field(min_length=1, max_length=4000)
 
 
@@ -25,6 +29,8 @@ class Snapshot(BaseModel):
 
 
 class Source(BaseModel):
+    text: str | None = None
+    symbol: str | None = None
     path: str
     start_line: int
     end_line: int

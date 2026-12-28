@@ -431,3 +431,13 @@ Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm
 - Ports 8000 and 5173 were occupied. Used 8011 for Uvicorn and the temporary Vite proxy, and 5174 for the browser. Restored the temporary proxy configuration after recording.
 - To repeat the demo, add `https://github.com/octocat/Spoon-Knife`, wait for Indexed, ask “Which image does the page load, and what is its HTML id?” and then “How does the CSS size and center the octocat image?” Open the CSS source link. It opened lines 1–17 at commit `d0dd1f6`. Both replies used Gemini Flash Lite.
 - Checked the recorded frames and decoded the 74.67-second MP4. Human grading of the earlier benchmark remains open.
+
+## 2026-12-28 · Explore source in chat
+
+- `api/schemas.py` and `api/routes.py` add opt-in previews, context fields and a streaming endpoint. The default JSON reply keeps the existing link format.
+- `core/service.py` shares search and writing stages between clients. `query/llm.py` identifies exhausted providers, `query/answer.py` builds links for matches and claims, and `cli.py` prints matches with `--search-only`.
+- `requirements.txt` and `ingest/chunker.py` add JS and TS grammars and named ranges. `index/vector_store.py` reads chunks in file order. `query/search.py` shares snapshot locking. `query/calls.py` resolves follow-ups and finds incoming calls without running repository code.
+- `frontend/src/api.js` reads the progress stream. `ChatWindow.jsx` sends one turn of context and offers search only. `SourceList.jsx` and `styles.css` add collapsible numbered previews and caller lookup.
+- `tests/test_query.py` checks keyless search. `tests/test_explore.py` covers syntax splitting, stored call sites, context, fallback and streaming. `README.md` and `docs/ARCHITECTURE.md` describe usage and limits.
+- `.venv/Scripts/python.exe -m pytest -q` passed 101 tests. `npm --prefix frontend run build` passed. Headless Chrome at 1280 and 390 pixels with simulated API responses checked escaped previews, search mode, context reset and the caller button. No live benchmark rerun.
+- To try it, install the updated requirements and restart the API and UI using the README. Select Search only, ask about a function, expand a match and click Find callers. Direct name matching cannot distinguish unrelated methods or trace aliases. A stored graph could reduce repeated scans.

@@ -28,7 +28,7 @@ uv pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Edit `.env` and set `GEMINI_API_KEY` or `NVIDIA_API_KEY`. Set both for automatic fallback. Existing settings override the [defaults](.env.example).
+Search works without answer keys. For generated answers, edit `.env` and set `GEMINI_API_KEY` or `NVIDIA_API_KEY`. Set both for automatic fallback. Existing settings override the [defaults](.env.example).
 
 | Setting | Default |
 | --- | --- |
@@ -37,7 +37,7 @@ Edit `.env` and set `GEMINI_API_KEY` or `NVIDIA_API_KEY`. Set both for automatic
 | Search | Local Jina embeddings + BM25, `RERANK=false` |
 
 > [!IMPORTANT]
-> Indexing with Jina runs locally. Live questions can send your question and selected source code to both providers. Keep keys in the local `.env` file.
+> Indexing with Jina runs locally. Live questions can send your question, a short excerpt of the previous turn and selected source code to both providers. Keep keys in the local `.env` file.
 
 ### Web app
 
@@ -71,9 +71,18 @@ $repoId = Read-Host "Paste the full repository ID printed above"
 
 ## How it works
 
-1. **Index** a shallow clone. Tree-sitter splits Python by definition. Other readable files use line windows. Existing snapshots stay searchable while a new one indexes.
+1. **Index** a shallow clone. Tree-sitter splits Python, JavaScript and TypeScript (including JSX and TSX) by definition. Other readable files use line windows. Existing snapshots stay searchable while a new one indexes.
 2. **Search** by meaning and keyword. The app combines ranks and sends up to eight chunks. Set `RERANK=true` to try MiniLM without rebuilding the index.
 3. **Check** the answer. CodeCompass rejects citations outside the supplied ranges and tries the fallback when needed. Open the linked lines to verify each claim.
+
+## Explore the code
+
+- Expand a source to read numbered lines in chat. **GitHub** opens the same range at the indexed commit.
+- Check **Search only** or add `--search-only` to `cli.py ask` to skip both answer models. If both fail, the app shows matches automatically.
+- Ask “What does login_user do?” then “Where is that function called?” Or click **Find callers** inside a function preview. Caller lookup matches names across files and can miss aliases or mix up unrelated methods.
+- Chat shows search and writing progress. **New chat** clears the previous turn.
+
+Existing snapshots still work. Index again only if you want the new JS and TS chunk boundaries on an older snapshot.
 
 ## Results
 

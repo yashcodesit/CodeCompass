@@ -147,8 +147,9 @@ def test_preconditions(settings_dir: Path, monkeypatch: pytest.MonkeyPatch) -> N
         ask("failed", "where?")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("NVIDIA_API_KEY", "")
-    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
-        ask(REPO.id, "where?")
+    with patch("core.service.search", return_value=[SearchResult(CHUNK, 1)]):
+        result = ask(REPO.id, "where?")
+    assert result.sources == (CHUNK,) and "No answer keys" in result.text
 
 
 def test_search(settings_dir: Path) -> None:

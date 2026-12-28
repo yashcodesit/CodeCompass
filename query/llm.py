@@ -10,6 +10,10 @@ from core.config import Settings
 from query.providers import gemini, nvidia
 
 
+class ProvidersUnavailable(RuntimeError):
+    """No provider produced a usable response."""
+
+
 class Claim(BaseModel):
     text: str
     citations: list[str]
@@ -87,4 +91,4 @@ def generate(settings: Settings, prompt: str, *,
         logging.getLogger(__name__).debug("%s: %s", provider, reason)
     if abstention is not None:
         return abstention
-    raise RuntimeError("Neither provider could answer. " + ". ".join(failures))
+    raise ProvidersUnavailable("Neither provider could answer. " + ". ".join(failures))

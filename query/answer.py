@@ -24,6 +24,14 @@ def citation_error(chunks: list[Chunk], response: Response) -> str | None:
     return None
 
 
+def with_sources(repo: Repo, text: str, chunks: list[Chunk]) -> Answer:
+    links = tuple(
+        f"{repo.url}/blob/{repo.commit}/{quote(c.path)}#L{c.start_line}-L{c.end_line}"
+        for c in chunks
+    )
+    return Answer(text, tuple(chunks), links)
+
+
 def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answer:
     if citation_error(chunks, response):
         return NOT_FOUND
@@ -38,11 +46,7 @@ def validate_answer(repo: Repo, chunks: list[Chunk], response: Response) -> Answ
         lines.append(f"{text} [{', '.join(labels)}]")
     if not lines:
         return NOT_FOUND
-    links = tuple(
-        f"{repo.url}/blob/{repo.commit}/{quote(c.path)}#L{c.start_line}-L{c.end_line}"
-        for c in sources.values()
-    )
-    return Answer("\n".join(lines), tuple(sources.values()), links)
+    return with_sources(repo, "\n".join(lines), list(sources.values()))
 
 
 def answer(settings: Settings, repo: Repo, chunks: list[Chunk], prompt: str) -> Answer:

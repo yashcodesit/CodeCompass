@@ -13,6 +13,8 @@ const prompts = [
 export default function ChatWindow({ repo, visible }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
+  const [searchOnly, setSearchOnly] = useState(false)
+  const [stage, setStage] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const scroll = useRef(null)
@@ -26,11 +28,22 @@ export default function ChatWindow({ repo, visible }) {
     const question = text.trim()
     if (busy || !question) return
     setMessages(previous => [...previous, { question }])
+    setStage('searching')
     setBusy(true)
     setDraft('')
     setError('')
     try {
-      const reply = await ask(repo.id, question)
+      const last = messages.at(-1)
+      const topic = messages.at(-2)?.question || ''
+      const names = [...new Set(last?.sources.map(source => source.symbol).filter(Boolean))]
+      const words = topic.match(/[\p{L}\p{N}_$]+/gu) || []
+      const mentioned = names.filter(name => words.includes(name))
+      const symbol = mentioned.length === 1 ? mentioned[0] : names.length === 1 ? names[0] : ''
+      const reply = await ask(repo.id, {
+        question, search_only: searchOnly,
+        previous: last ? (topic.slice(0, 400) + '\n' + last.text.slice(0, 580)) : '',
+        symbol: symbol.slice(0, 128),
+      }, setStage)
       setMessages(previous => [...previous, reply])
     } catch (err) {
       setError(err.message)
@@ -61,13 +74,19 @@ export default function ChatWindow({ repo, visible }) {
           <article key={i}>
             <div className="byline"><Compass />CodeCompass <small>{item.model || 'Local search'}</small></div>
             <div className="answer">{item.text}</div>
-            <SourceList sources={item.sources} />
+            <SourceList sources={item.sources} matches={!item.model}
+              disabled={busy} onCallers={name => send("What calls " + name + "?")} />
           </article>)}
-        {busy && <p role="status" className="thinking"><LoaderCircle className="spin" /> Searching code and preparing an answer…</p>}
+        {busy && <p role="status" className="thinking"><LoaderCircle className="spin" /> {stage === 'writing' ? 'Writing answer…' : 'Searching code…'}</p>}
       </div>}
     </div>
     <div className="bottom">
       {error && <p className="error" role="alert">{error}</p>}
+      <label className="search-mode">
+        <input type="checkbox" checked={searchOnly} disabled={busy}
+          onChange={event => setSearchOnly(event.target.checked)} />
+        Search only · Skip answer models
+      </label>
       <form className="composer" onSubmit={event => { event.preventDefault(); send(draft) }}>
         <textarea aria-label="Ask about this repository" placeholder="Ask about this repository…"
           ref={input} rows={1} maxLength={4000} value={draft} onChange={event => setDraft(event.target.value)}

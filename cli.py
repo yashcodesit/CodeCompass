@@ -15,15 +15,18 @@ def main(args: list[str] | None = None) -> int:
     query = commands.add_parser("ask", help="Ask a question about an indexed snapshot")
     query.add_argument("repo_id")
     query.add_argument("question")
+    query.add_argument("--search-only", action="store_true", help="Show matches without an LLM")
     options = parser.parse_args(args)
     try:
         if options.command == "ask":
-            result = ask(options.repo_id, options.question)
+            result = ask(options.repo_id, options.question, search_only=options.search_only)
             if result.model:
                 print(f"Answered by: {result.model}")
             print(result.text)
-            for link in result.links:
+            for chunk, link in zip(result.sources, result.links, strict=True):
                 print(link)
+                if not result.model:
+                    print(chunk.text.replace("\x1b", "\\x1b"))
             return 0
         print("Indexing repository. The first local run may download the Jina model.", flush=True)
         repo = index_repo(options.url)

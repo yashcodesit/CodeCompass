@@ -16,7 +16,9 @@ from index.vector_store import VectorStore
 from ingest.chunker import chunk_file
 from ingest.clone import clone_repo, normalize_url
 from ingest.filters import iter_files
-from query.answer import answer
+from query.answer import NOT_FOUND, answer, with_sources
+from query.llm import ProvidersUnavailable
+from query.calls import call_target, callers, contextualize
 from query.prompt import build_prompt
 from query.search import search
 
@@ -96,7 +98,15 @@ def index_repo(url: str, *, job: Repo | None = None) -> Repo:
         return ready
 
 
-def ask(repo_id: str, question: str) -> Answer:
+def ask(repo_id: str, question: str, **options) -> Answer:
+    for event in ask_events(repo_id, question, **options):
+        if isinstance(event, Answer):
+            return event
+    raise RuntimeError("Missing answer")
+
+
+def ask_events(repo_id: str, question: str, *, search_only: bool = False,
+               previous: str = "", symbol: str = "") -> Iterator[str | Answer]:
     question = question.strip()
     if not question:
         raise ValueError("Enter a question")
@@ -106,8 +116,32 @@ def ask(repo_id: str, question: str) -> Answer:
         raise ValueError("Unknown repository ID. Use the ID printed by index.")
     if repo.status != "ready":
         raise ValueError(f"Repository is not ready (status: {repo.status})")
+    yield "searching"
+    target = call_target(question, symbol)
+    if target == "":
+        yield Answer("Which function do you mean? Try asking “What calls login_user?”", (), ())
+        return
+    if target:
+        yield callers(settings, repo, target)
+        return
+    question = contextualize(question, previous, symbol)
+    chunks = [hit.chunk for hit in search(repo, question, settings)]
+    if not chunks:
+        yield NOT_FOUND
+        return
+    if search_only:
+        yield with_sources(repo, "Search results", chunks)
+        return
     if not settings.gemini_key and not settings.nvidia_key:
-        raise ValueError("Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to ask questions")
-    results = search(repo, question, settings)
-    chunks = [result.chunk for result in results]
-    return answer(settings, repo, chunks, build_prompt(question, chunks))
+        yield with_sources(repo, "No answer keys configured. Showing search results.", chunks)
+        return
+    yield "writing"
+    try:
+        result = answer(settings, repo, chunks, build_prompt(question, chunks))
+    except ProvidersUnavailable:
+        yield with_sources(repo, "Answer providers failed. Showing search results.", chunks)
+        return
+    if not result.sources:
+        yield with_sources(repo, "No supported answer found. Showing search results.", chunks)
+        return
+    yield result

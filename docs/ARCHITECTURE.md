@@ -28,7 +28,8 @@ React calls FastAPI through `frontend/src/api.js`. Vite forwards `/api` to Uvico
 | `GET /api/repos` | Load existing SQLite snapshots, including CLI indexes. |
 | `POST /api/repos` | Check the URL, save a queued snapshot and return HTTP 202 with its ID. A background task starts indexing. |
 | `GET /api/repos/{id}` | Read the stage and chunk count while the job runs. |
-| `POST /api/repos/{id}/ask` | Require a ready snapshot and return answer text, model name and verified links. |
+| `POST /api/repos/{id}/ask` | Require a ready snapshot and return answer text, model name and verified links. Set `preview` to include source text and available function names. |
+| `POST /api/repos/{id}/ask/stream` | Send newline-delimited JSON with `searching`, then `writing` when generating, then a final reply or safe error. |
 
 The UI polls pending jobs every 1.5 seconds. The stages are queued, cloning, indexing, keywords and ready. A failed job can be retried as a new snapshot. The browser remembers the selected ID locally. Chat history lasts until a reload or a new chat. Each question uses its own retrieved evidence.
 
@@ -41,7 +42,7 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 1. Load settings. The default limits are 500,000 bytes per file and 100 lines per chunk.
 2. Pass an HTTPS GitHub repository URL and a new folder path to the clone helper. Git downloads a shallow snapshot. The returned record identifies the exact commit.
 3. Walk that folder and read eligible files as data. Never import or run the downloaded code.
-4. Pass each path and its text to the chunker. Python module code, decorated functions, class summaries and methods get separate ranges. A class summary contains its header and other code outside methods. Nested functions stay with their enclosing function. Other text and unparseable Python use line windows.
+4. Pass each path and its text to the chunker. Python module code, decorated functions, class summaries and methods get separate ranges. A class summary contains its header and other code outside methods. Nested functions stay with their enclosing function. JS, JSX, TS and TSX also split named functions, exported declarations, methods and single bindings to arrow functions. Other text and unparseable files use line windows.
 
 5. Save an indexing record in SQLite after cloning. Prefix each chunk with its path and any class and function names. Encode batches with FastEmbed running Jina locally. Selecting Voyage explicitly sends this content to its API.
 6. Store each dense vector with the original chunk in Qdrant. Read stored text in batches of 64 and create FastEmbed BM25 vectors in a second collection with matching point IDs. Keep the original names and add component words for snake_case and camelCase identifiers. Qdrant applies inverse document frequency within each snapshot.
@@ -49,11 +50,17 @@ The CLI and the background task both call `core.service.index_repo`. The web tas
 
 ## Question answering
 
-1. The CLI or API calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot and at least one configured provider key.
+1. The CLI or API calls `core.service.ask` with a repository ID and question. The service checks for a ready SQLite snapshot before searching. Both endpoints accept `search_only`, `previous` and `symbol`. The browser sends up to 400 characters of the preceding question and 580 of its reply in the same chat. For likely follow-ups, the service adds this context to the question and retrieves fresh evidence. Only the new evidence supplies valid citations.
 2. Search asks Qdrant for up to 30 semantic matches and 30 BM25 matches. Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a chunk, starting at rank 1. With `RERANK=true`, the top 30 distinct chunks go to a local MiniLM cross-encoder that scores each question and chunk together. With the default `RERANK=false`, skip that step and keep fusion order. Send at most eight chunks in a single evidence prompt. The store closes before reranking and answer generation.
-3. By default, try `gemini-3.5-flash-lite` first. If unavailable, try `nvidia/nemotron-3.5-super-vl-120b-a12b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. If neither works, return a safe error without provider response bodies.
+3. By default, try `gemini-3.5-flash-lite` first. If unavailable, try `nvidia/nemotron-3.5-super-vl-120b-a12b` with the same messages. Skip missing keys. HTTP errors including invalid credentials, unavailable models, rate limits and server errors, network failures, timeouts, truncated replies and unusable JSON trigger fallback. The default HTTP timeout is 60 seconds per operation. Each distinct model gets at most one request. With no keys or `search_only=true` the service skips generation. With default Jina, retrieval stays local. Voyage sends queries to its embedding API if selected.
 4. With reranking enabled, search keeps the best semantic match in the first eight results. If absent, it takes slot eight before the prompt is built. The first seven results stay in order. With reranking off, search preserves fusion order.
-5. Pydantic parses the same claim structure for both providers. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. If both providers give invalid citations, the app reports a validation error without exposing the rejected text.
+5. Pydantic parses the same claim structure for both providers. The router tries the next distinct model on an empty claim list or a failed citation check. It reuses the same prompt. If no answer passes, a provider's explicit no-evidence response takes precedence over errors. On failure or abstention the app displays a reason and search matches without a model name. React renders the saved lines as text and keeps the commit links.
+
+### Incoming calls
+
+For “What calls login_user?” the service bypasses embeddings and answer models. It scans stored chunks in insertion order, restores each file with gaps for skipped blank lines and parses candidate files with Tree-sitter. Each call expression gives an edge from the enclosing function or module to the final name of the callee. The first eight distinct caller, path and line combinations include previews with up to two lines either side. No source runs. Existing snapshots work without new vectors.
+
+Names can collide across classes or files. The lookup skips unparseable files and does not resolve imports, aliases, callbacks or runtime dispatch. Large snapshots may take longer because each lookup scans the snapshot under the shared read lock. For an ambiguous follow-up, name the function or use **Find callers** inside a preview.
 
 For diagnostics, enable DEBUG on `query.search` and `query.llm` only. Search lists the dense, keyword, fused and reranked positions of the chunks in final prompt order. A missing position means that chunk was absent from the list. The router logs the provider and a short failure reason. Neither logger includes keys, prompts, model output or source text.
 
@@ -106,6 +113,8 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `query/rerank.py` | Loads a local cross-encoder on demand and sorts candidates by relevance. |
 | `tests/conftest.py` | Supplies offline stopwords for tests using the real BM25 encoder. |
 | `tests/test_hybrid.py` | Tests keyword indexing, old snapshots, fusion, reranking and the off switch. |
+| `query/calls.py` | Recognizes follow-ups and finds direct callers from saved source. |
+| `tests/test_explore.py` | Checks frontend language splitting, call edges, follow-up context, previews, progress and outages. |
 | `query/prompt.py` | Separates system instructions from the question and untrusted source text. |
 | `query/answer.py` | Checks citation ranges and builds GitHub links for either model. |
 | `tests/test_query.py` | Checks search, CLI model names, errors and citation validation offline. |
@@ -163,7 +172,7 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 
 **Why leave reranking off?** MiniLM reads each question and candidate together. It helped Flask and Packaging, but on Requests two first-place hits fell to seventh. Across 36 public questions the top-eight hit count stayed at 34 while MRR fell from 0.769 to 0.725 with MiniLM alone. The drop on Requests outweighed the other gains. We haven't isolated why the model preferred those passages. The [60-question comparison](BENCHMARKS.md#choosing-the-default) shows why the option is still useful.
 
-**What happens when a model fails?** Each distinct model gets one attempt. If Gemini times out, returns unusable output, reports no evidence or cites a range we didn't send, NVIDIA gets the same prompt and checks. If neither produces a valid answer, we show an explicit no-evidence response if available, otherwise a safe error. A valid link only proves the lines were retrieved. The reader still needs to check the claim.
+**What happens when a model fails?** Each distinct model gets one attempt. If Gemini times out, returns unusable output, reports no evidence or cites a range we didn't send, NVIDIA gets the same prompt and checks. If neither produces a valid answer, we explain why and show search matches. A valid link only proves the lines were retrieved. The reader still needs to check the claim.
 
 ### Other design choices
 
@@ -238,6 +247,8 @@ Versions come from the checked-in dependency files and the local run. The tested
 | uv | 0.11.19 tested | Installs Python packages | Creates a separate project environment | `requirements.txt` |
 | python-dotenv | 1.2.5 | Reads local settings | Keeps keys outside the source files | `core/config.py` |
 | Tree-sitter | 0.27.0 | Parses source into a syntax tree | Finds boundaries without running source | `ingest/chunker.py` |
+| tree-sitter-javascript | 0.25.0 | Parses JS and JSX | Finds exports, functions and calls | `ingest/chunker.py` |
+| tree-sitter-typescript | 0.23.2 | Parses TS and TSX | Handles typed declarations and JSX | `ingest/chunker.py` |
 | tree-sitter-python | 0.25.0 | Supplies the Python grammar | Identifies classes, functions and decorators | `ingest/chunker.py` |
 | FastEmbed | 0.10.0 | Runs Jina, BM25 and MiniLM | One local library handles three model tasks | `index/embedder.py`, `query/rerank.py` |
 | voyageai | 0.6.1 | Calls the optional hosted embedding model | Offers a hosted alternative to local inference | `index/embedder.py` |
@@ -304,12 +315,12 @@ The BM25 constants come from the installed FastEmbed defaults. The reference len
 | --- | --- | --- |
 | Repository contents change | Links use the indexed commit. | The snapshot stays fixed. Index again to see later changes. |
 | Very large repositories | The app shallow-clones and skips large individual files. | Filtering happens after cloning. There is no whole-repository size limit. |
-| Code in other languages | Readable files can still be searched by line range. | Only Python has syntax-aware splitting. More language grammars are future work. |
+| Code in other languages | Readable files can still be searched by line range. | Python, JavaScript and TypeScript have syntax-aware splitting. More grammars are future work. |
 | Untrusted content | Cloned code is read as text. The prompt treats repository instructions as data. | A model can still misread code or follow misleading text. Review the cited lines. |
 | Sensitive content | Filters skip common environment files. Keys stay in Python. | Filters cannot detect every secret in eligible code. Use only repositories you can share with the configured providers. |
 | Local storage and parallel work | New snapshots use separate directories. Queries share a read lock. | Run a single API worker on loopback. Accounts, a durable queue and multi-user storage are planned. |
 | Interrupted or failed jobs | The UI shows failed jobs and allows another attempt. | Restarting the backend can leave an unfinished record. Submit the URL again. |
 | Model availability | The router reports separate provider errors and can try the fallback. | A listed model may still be unavailable to your account. Check keys, quotas and model access. |
-| Chat continuity | Messages stay visible while switching snapshots in one tab. | Reloading clears the transcript. Persistent history and context across turns are planned. |
+| Chat continuity | Messages stay visible while switching snapshots in one tab. | Reloading clears the transcript. Context covers one previous turn. Persistent history is planned. |
 
 For a failed clone, check that Git is on PATH and the URL is a public, nonempty repository root. If the browser cannot reach the API, check port 8000 and the Vite proxy. A static frontend build needs its own `/api` proxy.

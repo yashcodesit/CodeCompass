@@ -93,6 +93,19 @@ textarea::placeholder { color: #858197; }
 .byline small { overflow-wrap: anywhere; }
 .sources { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; }
 .sources strong { width: 100%; }
+.source { width: 100%; position: relative; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
+.source summary { padding: 13px 98px 13px 12px; cursor: pointer; overflow-wrap: anywhere; }
+.source summary:hover, .source details[open] summary { background: #f6f5ff; }
+.source a { position: absolute; right: 5px; top: 4px; background: white; }
+.source .callers { font-size: 13px; color: var(--ink); padding: 10px 12px; overflow-wrap: anywhere; }
+.source .callers:hover { text-decoration: underline; }
+.source pre { margin: 0; padding: 14px 16px 14px 0; background: #191a2f; color: #eef1ff;
+  max-height: 320px; overflow: auto; font: 13px/1.65 Consolas, monospace; tab-size: 4; }
+.source pre b { display: inline-block; min-width: 5ch; text-align: right; padding-right: 16px;
+  color: #a4a7c2; font-weight: normal; user-select: none; }
+.search-mode { display: flex; align-items: center; gap: 6px; width: fit-content;
+  font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+.search-mode input { accent-color: #6049cf; width: 15px; height: 15px; }
 .sources a { border-radius: 8px; border: 1px solid var(--line); padding: 8px 10px; color: var(--ink); overflow-wrap: anywhere; gap: 6px; }
 .sources svg { width: 15px; }
 .clear { align-self: end; font-size: 13px; color: var(--ink); }
