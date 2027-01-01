@@ -154,14 +154,15 @@ Compare ranks in pairs for each question. Moving from rank 7 to 2 improves recip
 | `docs/PROGRESS.md` | Records changes, commands, test outcomes and remaining work. |
 | `docs/citation-review.xlsx` | Stores the 60 live responses in Full answers. Citation review links claims to source lines and calculates accuracy from completed verdicts. |
 | `README.md` | Explains installation, configuration, usage, measured results and troubleshooting. |
-| `docs/demo.png` | Shows both live answers and the links to HTML and CSS in the README. |
-| `docs/demo.mp4` | Shows indexing, two questions and verification on GitHub in a captioned recording. |
+| `docs/demo.png` | Shows the caller follow-up beside the selected code range. |
+| `docs/demo-commit.png` | Shows the command that identifies the snapshot commit. |
+| `docs/demo.mp4` | Shows three questions and their code previews on an indexed CodeCompass snapshot. |
 
 ## Design and interview questions
 
 ### A short walkthrough
 
-“I built CodeCompass for the moment when I know what a project does but have no idea which file to open. I paste a public GitHub URL and it indexes one commit locally. In the [demo](demo.mp4), I ask which image the page uses. The answer gives me its HTML ID, so I use that ID in a second question about styling. I can click the citation and check the CSS at the same commit.”
+“I built CodeCompass to find the code behind a feature. In the [demo](demo.mp4), I ask whether CodeCompass keeps the .git suffix in a URL. I open the cited lines, then ask where that function is called. The follow-up takes me to the clone step, where I can check how the app records the exact commit.”
 
 ### Five questions to practise
 

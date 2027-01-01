@@ -12,9 +12,18 @@
 
 CodeCompass helps you find code when you know what a project does but don't know the file or function name. Paste a GitHub URL into the React app or use the Python CLI. Each answer links to the commit you indexed.
 
-[![CodeCompass chat showing two questions about Spoon-Knife and links to index.html and styles.css](docs/demo.png)](docs/demo.mp4)
+**[Watch the 1:27 demo](https://raw.githubusercontent.com/yashcodesit/CodeCompass/main/docs/demo.mp4)** · Follow a GitHub URL through CodeCompass itself. Start with an indexed snapshot, open a citation, then ask “Where is that function called?” without repeating its name.
 
-**[Watch the 75-second demo](https://raw.githubusercontent.com/yashcodesit/CodeCompass/main/docs/demo.mp4)** · Index Spoon-Knife, trace an image from HTML to CSS and [check the cited lines](https://github.com/octocat/Spoon-Knife/blob/d0dd1f61b33d64e29d8bc1372a94ef6a2fee76a9/styles.css#L1-L17).
+[![CodeCompass finds two callers of normalize_url and shows the call inside clone_repo on line 27](docs/demo.png)](docs/demo.mp4)
+
+<details>
+<summary>See how the next question leads to the exact Git commit</summary>
+
+The follow-up identifies `clone_repo`. Ask how it gets the snapshot’s commit, then open the citation to see [the Git command on lines 45–46](https://github.com/yashcodesit/CodeCompass/blob/5ca26940e78d47ebbbe0b374270ecf13f26df981/ingest/clone.py#L45-L46).
+
+![Gemini’s answer beside the numbered code preview showing git rev-parse HEAD and the saved commit](docs/demo-commit.png)
+
+</details>
 
 ## Quick start
 

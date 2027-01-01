@@ -465,3 +465,9 @@ Cloned public commit `3745c4b` into a new directory. Ran the README's uv and npm
 - `README.md` and `docs/ARCHITECTURE.md` describe the UI and preview fields. `tests/test_query.py` checks claim ordering and deduplication. `tests/test_explore.py` checks the stream metadata.
 - `.venv/Scripts/python.exe -m pytest -q` passed 114 tests and `npm --prefix frontend run build` passed. Headless Chrome exercised the built UI and FastAPI at 1360, 390 and 320 pixels with saved code and simulated retrieval and model replies. Checked repository retry, sidebar, prompts, waiting stages, copy, source switching, wrapping, dismissal, request retries, search mode and caller requests. Also resized to 880 pixels with a preview open. Physical devices and live LLMs were not tested in this UI check.
 - To try it, restart the API and frontend, choose an indexed snapshot, ask a question and click a file under a claim. On a phone, close the preview to return to chat.
+
+## 2027-01-01 · Follow-up demo
+
+- Recorded the production frontend and live API at `b4babde` using the saved CodeCompass Python snapshot at `5ca2694`. Gemini Flash Lite answered the first and third questions. Local caller lookup answered the second.
+- Open [the captioned video](demo.mp4) to follow `normalize_url` into `clone_repo` and inspect the commit lookup. The README uses `docs/demo.png` for the caller preview and `docs/demo-commit.png` for the final source range. Updated the walkthrough in `docs/ARCHITECTURE.md`.
+- Checked sampled frames and decoded the full 86.67-second H.264 video. The production build passed and all 114 Python tests passed. The recording starts after indexing and has no audio.
